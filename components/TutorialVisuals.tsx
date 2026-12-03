@@ -2,9 +2,7 @@
 // the app's own colours and type — so each slide shows the feature instead of
 // describing it. Nothing here is interactive.
 
-import MuscleMap, { type MuscleLoad } from "@/components/MuscleMap";
 import Sparkline from "@/components/Sparkline";
-import { HEAT_GRADIENT, summarize } from "@/lib/bodyScan";
 
 const LIME = "#a3e635";
 const BLUE = "#60a5fa";
@@ -26,7 +24,17 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Ring({ value, size = 56 }: { value: number; size?: number }) {
+function Ring({
+  value,
+  size = 56,
+  color = "#22c55e",
+  center,
+}: {
+  value: number;
+  size?: number;
+  color?: string;
+  center?: string;
+}) {
   const r = size / 2 - 5;
   const c = 2 * Math.PI * r;
   return (
@@ -38,15 +46,18 @@ function Ring({ value, size = 56 }: { value: number; size?: number }) {
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="#22c55e"
+          stroke={color}
           strokeWidth={5}
           strokeLinecap="round"
           strokeDasharray={`${(value / 100) * c} ${c}`}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-[15px] font-semibold" style={MONO}>
-        {value}
+      <span
+        className="absolute inset-0 flex items-center justify-center font-semibold"
+        style={{ ...MONO, fontSize: size > 70 ? 24 : 12 }}
+      >
+        {center ?? value}
       </span>
     </div>
   );
@@ -68,69 +79,79 @@ function Pill({ children, tone = "plain" }: { children: React.ReactNode; tone?: 
 }
 
 export function VisualFeed() {
+  const ring = (label: string, node: React.ReactNode, note?: string) => (
+    <div className="flex flex-col items-center gap-1">
+      {node}
+      <span className="label text-[8.5px] font-bold" style={{ color: "var(--fg-dim)" }}>{label}</span>
+      {note && <span className="text-[9px] -mt-1" style={{ ...MONO, color: "var(--fg-muted)" }}>{note}</span>}
+    </div>
+  );
   return (
     <Frame>
-      <div className="flex items-center gap-3">
-        <Ring value={78} />
-        <div>
-          <p className="label text-[9px]" style={{ color: "var(--fg-dim)" }}>Today · Wed</p>
-          <p className="text-[18px] font-extrabold leading-none mt-1">Pull day</p>
-          <p className="text-[11px] mt-1" style={{ ...MONO, color: "var(--fg-muted)" }}>5 lifts · ~55 min</p>
-        </div>
+      <div className="flex items-center gap-2">
+        <span className="text-[11px] font-bold" style={{ color: LIME }}>Hypertrophy</span>
+        <span className="flex-1 flex gap-[3px]">
+          {[1, 1, 0, 0].map((k, i) => (
+            <span key={i} className="flex-1 h-1.5 rounded-full" style={{ background: k ? LIME : "var(--bg-elevated)" }} />
+          ))}
+        </span>
+        <span className="text-[10px]" style={{ ...MONO, color: "var(--fg-dim)" }}>wk 2/4</span>
       </div>
-      <p className="text-[12px] mt-3 leading-snug" style={{ color: "var(--fg-muted)" }}>
+      <div className="flex items-end justify-between mt-3 px-1">
+        {ring("Macros", <Ring value={55} size={46} color="#f97316" center="55%" />)}
+        {ring("Recovery", <Ring value={78} size={84} />, "Good")}
+        {ring("Activity", <Ring value={40} size={46} color="#38bdf8" center="40%" />)}
+      </div>
+      <p className="text-[11px] mt-2.5 text-center leading-snug" style={{ color: "var(--fg-muted)" }}>
         HRV up and 7h 40m of sleep — a good day to push.
       </p>
-      <div className="mt-3 rounded-xl py-2 text-center text-[13px] font-bold" style={{ background: "var(--accent)", color: "#052e16" }}>
-        Start Pull day →
+      <div className="mt-2.5 rounded-xl p-2.5" style={{ background: "rgba(255,255,255,0.035)", border: "1px solid rgba(255,255,255,0.07)" }}>
+        <div className="flex items-end justify-between">
+          <div>
+            <p className="label text-[8.5px] font-bold" style={{ color: "var(--fg-dim)" }}>Today&apos;s session</p>
+            <p className="text-[17px] font-black leading-none mt-1">Pull day</p>
+          </div>
+          <p className="text-[10px] text-right" style={{ ...MONO, color: "var(--fg-muted)" }}>5 lifts · ~55 min</p>
+        </div>
+        <div className="mt-2 rounded-lg py-2 text-center text-[12px] font-extrabold" style={{ background: "linear-gradient(160deg, #4ade80, #16a34a)", color: "#052e14" }}>
+          ▶ Start Pull day
+        </div>
       </div>
-      <div className="flex gap-[3px] mt-4">
-        {[1, 1, 1, 1, 0, 1, 2, 3, 3, 9, 3, 0, 3, 3, 3, 3].map((k, i) =>
-          k === 0 ? (
-            <span key={i} className="w-1.5" />
-          ) : k === 9 ? (
-            <span key={i} className="w-1.5 h-1.5 rounded-full self-center" style={{ background: BLUE }} />
-          ) : (
-            <span
-              key={i}
-              className="flex-1 rounded-full"
-              style={{
-                height: k === 2 ? 8 : 5,
-                background: k === 3 ? "var(--bg-elevated)" : "var(--accent)",
-                opacity: k === 1 ? 0.35 : 1,
-              }}
-            />
-          ),
-        )}
-      </div>
-      <p className="text-[10px] mt-1.5" style={{ color: "var(--fg-dim)" }}>Hypertrophy · week 2 of 4 · deload in 2 weeks</p>
     </Frame>
   );
 }
 
 export function VisualStart() {
+  const row = (icon: string, title: string, sub: string, wide?: boolean) => (
+    <div
+      className={`rounded-xl p-2.5 flex items-center gap-2.5 ${wide ? "col-span-2" : ""}`}
+      style={{ background: "var(--bg-elevated)" }}
+    >
+      <span className="text-[16px]">{icon}</span>
+      <span>
+        <span className="block text-[12px] font-bold">{title}</span>
+        <span className="block text-[10px]" style={{ color: "var(--fg-muted)" }}>{sub}</span>
+      </span>
+    </div>
+  );
   return (
     <Frame>
-      <div className="rounded-xl px-3 py-2 text-[12px] flex justify-between" style={{ background: "var(--bg-elevated)" }}>
-        <span>Weight training</span>
-        <span style={{ color: "var(--fg-dim)" }}>▾</span>
+      <p className="text-[13px] font-extrabold mb-2">Log something</p>
+      <div className="grid grid-cols-2 gap-1.5">
+        {row("🏋️", "Workout", "Lifting, cardio, mobility", true)}
+        {row("📷", "Meal photo", "Snap it")}
+        {row("✏️", "Describe a meal", "Type it")}
       </div>
-      <div
-        className="mt-2.5 rounded-xl py-2.5 text-center text-[13px] font-bold"
-        style={{ background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(34,197,94,0.35)" }}
-      >
-        ▶ Begin workout
-      </div>
-      <div className="mt-2.5 flex gap-2">
-        <div className="flex-1 rounded-xl py-2.5 text-center text-[12px]" style={{ border: "1px dashed var(--border-strong, var(--border))", color: "var(--fg-muted)" }}>
-          + Add Exercise
+      <div className="mt-3 pt-3 flex gap-2" style={{ borderTop: "1px solid var(--border)" }}>
+        <div className="flex-1 rounded-xl py-2.5 text-center text-[12px] font-semibold" style={{ border: "1px dashed rgba(34,197,94,0.5)", color: "var(--accent)" }}>
+          + Add your first exercise
         </div>
         <div className="w-11 rounded-xl flex items-center justify-center" style={{ background: "var(--accent-dim)", color: "var(--accent)", border: "1px solid rgba(34,197,94,0.35)" }}>
           🎙
         </div>
       </div>
-      <div className="mt-2.5 rounded-xl py-2 text-center text-[11px]" style={{ border: "1px dashed var(--border)", color: "var(--fg-dim)" }}>
-        + Invite a training partner
+      <div className="mt-2 rounded-xl py-2 text-center text-[11px]" style={{ border: "1px dashed var(--border)", color: "var(--fg-dim)" }}>
+        + Invite to this session
       </div>
     </Frame>
   );
@@ -267,44 +288,75 @@ export function VisualCycle() {
   );
 }
 
-function sampleLoad(): MuscleLoad {
-  const s = (m: string, hoursAgo: number, sets: number) => summarize(m, [{ hoursAgo, sets }]);
-  return {
-    "Pec Major": s("Pec Major", 20, 14),
-    "Front Delts": s("Front Delts", 20, 8),
-    "Side Delts": s("Side Delts", 20, 6),
-    Triceps: s("Triceps", 20, 8),
-    Lats: s("Lats", 50, 10),
-    Rhomboids: s("Rhomboids", 50, 7),
-    Biceps: s("Biceps", 50, 6),
-    Quads: summarize("Quads", [{ hoursAgo: 30, sets: 12 }, { hoursAgo: 6, sets: 12 }]),
-    Glutes: s("Glutes", 6, 8),
-    Hamstrings: s("Hamstrings", 110, 8),
-    Abs: s("Abs", 6, 6),
-    Traps: s("Traps", 90, 4),
-  };
-}
-
-export function VisualBody() {
+export function VisualRecovery() {
+  const rows: [string, string | null, number, string, "ready" | "recovering" | "over"][] = [
+    ["Back", null, 1, "Ready", "ready"],
+    ["Chest", "pushed yesterday", 0.55, "Ready in 22h", "recovering"],
+    ["Legs", "hit again too soon", 0.3, "Ready in 52h", "over"],
+    ["Shoulders", null, 1, "Ready", "ready"],
+  ];
+  const C = { over: "#ef4444", recovering: "#3b82f6", ready: "#22c55e" } as const;
+  const L = { over: "#f87171", recovering: "#60a5fa", ready: "#4ade80" } as const;
   return (
     <Frame>
-      <div className="flex justify-center">
-        <MuscleMap load={sampleLoad()} width={70} />
+      <div className="flex items-baseline justify-between">
+        <span className="label text-[9px] font-bold" style={{ color: "var(--fg-dim)" }}>Muscle recovery</span>
+        <span className="text-[10px] font-semibold" style={{ ...MONO, color: "#4ade80" }}>2 of 4 ready</span>
       </div>
-      <span className="block h-1.5 rounded-full mt-3" style={{ background: HEAT_GRADIENT }} />
-      <div className="flex justify-between text-[9px] mt-1" style={{ ...MONO, color: "var(--fg-dim)" }}>
-        <span>Cold</span>
-        <span>Stale</span>
-        <span>Fresh</span>
-        <span>Peak</span>
-        <span>Over</span>
+      <div className="flex flex-col gap-2 mt-2.5">
+        {rows.map(([name, note, f, label, st]) => (
+          <div key={name} className="grid items-center gap-2" style={{ gridTemplateColumns: "84px 1fr auto" }}>
+            <span className="min-w-0">
+              <span className="block text-[11.5px] font-semibold" style={{ color: st === "over" ? "#f87171" : "var(--fg)" }}>{name}</span>
+              {note && (
+                <span className="block text-[9px] leading-tight truncate" style={{ color: st === "over" ? "#fca5a5" : "var(--fg-dim)" }}>{note}</span>
+              )}
+            </span>
+            <span className="relative h-1.5 rounded-full" style={{ background: "#19191c" }}>
+              <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${f * 100}%`, background: C[st], boxShadow: `0 0 10px -2px ${C[st]}` }} />
+            </span>
+            <span className="text-[10.5px] font-bold text-right whitespace-nowrap" style={{ color: L[st] }}>{label}</span>
+          </div>
+        ))}
       </div>
-      <p className="text-[11px] mt-2.5" style={{ color: "#f87171" }}>
-        <span className="font-semibold">Overworked:</span> Quads hit again before recovering
-      </p>
-      <p className="text-[11px] mt-0.5" style={{ color: "var(--fg-muted)" }}>
-        <span className="font-semibold">Ready in:</span> Pec Major 52h · Lats 10h
-      </p>
+    </Frame>
+  );
+}
+
+export function VisualMacros() {
+  const bar = (label: string, have: number, goal: number, color: string) => (
+    <div className="flex-1">
+      <div className="flex justify-between text-[9.5px]" style={{ ...MONO, color: "var(--fg-muted)" }}>
+        <span>{label}</span>
+        <span>{have}/{goal}g</span>
+      </div>
+      <span className="block h-1.5 rounded-full mt-1" style={{ background: "var(--bg-elevated)" }}>
+        <span className="block h-full rounded-full" style={{ width: `${(have / goal) * 100}%`, background: color }} />
+      </span>
+    </div>
+  );
+  return (
+    <Frame>
+      <div className="flex items-center gap-3">
+        <Ring value={55} size={66} color="#f97316" center="1,240" />
+        <div>
+          <p className="label text-[9px]" style={{ color: "var(--fg-dim)" }}>Macros · today</p>
+          <p className="text-[15px] font-extrabold leading-tight mt-0.5">1,240 cal left</p>
+          <p className="text-[10.5px] mt-0.5" style={{ color: "var(--fg-muted)" }}>Lean bulk · 2,750 target</p>
+        </div>
+      </div>
+      <div className="flex gap-2.5 mt-3">
+        {bar("Protein", 110, 180, "#ef4444")}
+        {bar("Carbs", 160, 320, "#f97316")}
+        {bar("Fat", 42, 80, "#facc15")}
+      </div>
+      <div className="mt-3 rounded-xl px-3 py-2 flex items-center justify-between" style={{ background: "var(--bg-elevated)" }}>
+        <span>
+          <span className="block label text-[8.5px]" style={{ color: "var(--fg-dim)" }}>Next meal · dinner</span>
+          <span className="block text-[12px] font-semibold mt-0.5">Chicken rice bowl</span>
+        </span>
+        <span className="text-[10px]" style={{ ...MONO, color: "var(--fg-muted)" }}>52g P ›</span>
+      </div>
     </Frame>
   );
 }
@@ -399,10 +451,9 @@ export function VisualHealth() {
         {tile("Sleep", "7h 40", "last night")}
         {tile("Resting", "54", "bpm ↓2")}
       </div>
-      <div className="mt-3 rounded-xl px-3 py-2 flex justify-between text-[11px]" style={{ background: "var(--bg-elevated)" }}>
-        <span style={{ color: "var(--fg-muted)" }}>Nutrition goal</span>
-        <span className="font-semibold">Lean bulk ▾</span>
-      </div>
+      <p className="text-[11px] mt-3 text-center" style={{ color: "var(--fg-muted)" }}>
+        <span style={{ color: "#ef4444" }}>♥</span> Heart rate syncs into every workout
+      </p>
     </Frame>
   );
 }

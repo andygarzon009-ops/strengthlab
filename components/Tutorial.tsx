@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import {
-  VisualBody,
   VisualCoach,
   VisualCrew,
   VisualCycle,
@@ -10,13 +9,16 @@ import {
   VisualFinish,
   VisualHealth,
   VisualLog,
+  VisualMacros,
+  VisualRecovery,
   VisualSets,
   VisualStart,
 } from "@/components/TutorialVisuals";
 
 // v3 made the tour a step-by-step walkthrough; v4 leads every slide with a
-// mini preview of the real screen. Everyone sees the new tour once.
-const SEEN_KEY = "strengthlab.tutorialSeen.v4";
+// mini preview of the real screen; v5 catches it up with the Today rings,
+// coach-planned sessions, Macros and recovery bars. Everyone sees it once.
+const SEEN_KEY = "strengthlab.tutorialSeen.v5";
 
 export const markTutorialSeen = () => {
   if (typeof window !== "undefined") {
@@ -45,21 +47,22 @@ const SLIDES: Slide[] = [
   {
     badge: "Feed",
     title: "Your day at a glance",
-    body: "Recovery, today's session and your training cycle — first thing you see.",
+    body: "Macros, Recovery and Activity up top, then today's session.",
     visual: <VisualFeed />,
     steps: [
-      "Tap Start to open today's session, pre-filled from last time.",
-      "The bar below is your cycle — the blue dot is your next deload.",
+      "Tap a ring to open Macros, Recovery or Activity.",
+      "The line on top is your training block — tap it to open your cycle.",
     ],
   },
   {
     badge: "Start a workout",
-    title: "Get going in two taps",
-    body: "From the Today card, or the green + in the bottom bar.",
+    title: "Let the coach plan it",
+    body: "Tap Start on today's session — the coach writes it, warm-up included.",
     visual: <VisualStart />,
     steps: [
-      "Pick a type, then Begin workout to start the clock.",
+      "Or tap the green + → Workout to log your own.",
       "Add exercises — or tap the mic and say them.",
+      "Invite to this session to train with a friend.",
     ],
   },
   {
@@ -79,19 +82,30 @@ const SLIDES: Slide[] = [
     body: "PRs, progress and heart rate are worked out for you.",
     visual: <VisualFinish />,
     steps: [
-      "Lime means a PR — the line shows the lift's trend.",
+      "Lime means a PR — it shows on top of your feed for two days.",
       "Open any session to see every set and edit it.",
     ],
   },
   {
     badge: "Coach",
     title: "Ask it anything",
-    body: "It knows your sessions, PRs, recovery and cycle.",
+    body: "It knows your sessions, PRs, recovery, sleep and meals.",
     visual: <VisualCoach />,
     steps: [
       "Tap Do this workout and the log fills itself in.",
       "Text sets mid-session — they're logged for you.",
     ],
+  },
+  {
+    badge: "Macros",
+    title: "Log a meal in a snap",
+    body: "Tap the green + → Meal photo, or Describe a meal.",
+    visual: <VisualMacros />,
+    steps: [
+      "Calories, protein, carbs and fat are worked out for you.",
+      "Macros shows what's left today and suggests your next meal.",
+    ],
+    tip: "Set your Nutrition goal in You → Training profile so the target is right.",
   },
   {
     badge: "Training cycle",
@@ -104,14 +118,15 @@ const SLIDES: Slide[] = [
     ],
   },
   {
-    badge: "Body scan",
-    title: "What's recovered",
-    body: "Each muscle glows by how recently and how hard it was trained.",
-    visual: <VisualBody />,
+    badge: "Recovery",
+    title: "What's ready to train",
+    body: "This week on the feed shows each muscle filling up as it recovers.",
+    visual: <VisualRecovery />,
     steps: [
-      "Red means hit again before it recovered.",
-      "Ready in shows the hours until each muscle is good to go.",
+      "A full green bar means ready to train hard again.",
+      "Red means it was hit again before it recovered — give it extra time.",
     ],
+    tip: "Tap This week for Progress and the full body map.",
   },
   {
     badge: "Log",
@@ -136,8 +151,8 @@ const SLIDES: Slide[] = [
     body: "You → Health & Fitbit → connect Google Health.",
     visual: <VisualHealth />,
     steps: [
-      "Sleep, HRV and resting HR power your recovery score.",
-      "Set your Nutrition goal so your Macros score is right.",
+      "Sleep, HRV and resting HR power your Recovery score.",
+      "Workout heart rate and calories fill in on their own.",
     ],
   },
 ];
