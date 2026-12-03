@@ -7,6 +7,7 @@ import ClearMeasurementsButton from "@/components/ClearMeasurementsButton";
 import ImageUpload from "@/components/ImageUpload";
 import UsernameField from "@/components/UsernameField";
 import PeriodizationEditor from "@/components/PeriodizationEditor";
+import { setMeasureUnit } from "@/components/useMeasureUnit";
 import { isValidConfig, type PeriodizationConfig } from "@/lib/periodization";
 
 type UserProfile = {
@@ -145,12 +146,7 @@ export default function ProfileForm({
       return out;
     });
     setUnit(next);
-    try {
-      localStorage.setItem(MEASURE_UNIT_KEY, next);
-    } catch {
-      // Private windows and blocked site data — the switch still works, it
-      // just won't be remembered.
-    }
+    setMeasureUnit(next);
   };
 
   // The preference is per-device, so it can't be read during render without a

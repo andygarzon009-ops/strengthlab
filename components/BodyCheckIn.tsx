@@ -19,6 +19,7 @@ import {
   type MeasurementKey,
   type MoveStatus,
   type Snapshot,
+  unitFor,
 } from "@/lib/bodyMeasurements";
 import { tapeSpots } from "@/lib/bodyMapGeometry";
 import {
@@ -33,6 +34,7 @@ import {
 } from "@/lib/measureDisplay";
 import { saveCheckIn } from "@/lib/actions/measurements";
 import { useMeasureUnit } from "@/components/useMeasureUnit";
+import UnitSwitch from "@/components/UnitSwitch";
 
 const MIRROR = "translate(100,0) scale(-1,1)";
 
@@ -513,6 +515,13 @@ export default function BodyCheckIn({
             {shownUnit(key, lengths)}
           </span>
         </label>
+        {/* Stored values are inches, so a flip just redraws them; a half-typed
+            number is dropped back to its saved value rather than reread. */}
+        {unitFor(key) === "in" && (
+          <div className="mt-2">
+            <UnitSwitch onSwitch={() => setDraft(null)} />
+          </div>
+        )}
         <span className="text-[12px] mt-1" style={{ color: "var(--fg-dim)" }}>
           {prev !== null
             ? `last time ${fmtValue(key, prev, lengths)} ${shownUnit(key, lengths)}`

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import BackButton from "@/components/BackButton";
+import UnitSwitch from "@/components/UnitSwitch";
 import BodyMeasureDetail from "@/components/BodyMeasureDetail";
 import { CHECK_IN_KEYS, type MeasurementKey } from "@/lib/bodyMeasurements";
 import { loadBodyHistory } from "@/lib/bodyHistory";
@@ -19,8 +20,9 @@ export default async function BodyFieldPage({
 
   return (
     <div className="max-w-lg mx-auto px-4 pt-8">
-      <div className="mb-5">
+      <div className="mb-5 flex items-center justify-between">
         <BackButton href="/body" ariaLabel="Back to body" />
+        <UnitSwitch />
       </div>
       <BodyMeasureDetail
         field={field as MeasurementKey}
