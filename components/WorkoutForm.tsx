@@ -768,6 +768,7 @@ export default function WorkoutForm({
     let done = 0;
     let total = 0;
     let tonnage = 0;
+    const tickTimes: number[] = [];
     for (const ex of exercises) {
       // A hold stores SECONDS in `reps`, so weight x reps on a 45-second
       // farmer carry with 100 lb would book 4,500 lb that was never lifted.
@@ -779,13 +780,31 @@ export default function WorkoutForm({
         total++;
         if (!s.completed) continue;
         done++;
+        const at = s.loggedAt ? Date.parse(s.loggedAt) : NaN;
+        if (Number.isFinite(at)) tickTimes.push(at);
         if (timed) continue;
         const w = parseFloat(s.weight);
         const r = parseInt(s.reps, 10);
         if (Number.isFinite(w) && Number.isFinite(r)) tonnage += w * r;
       }
     }
-    return { done, total, tonnage };
+    // Time left = sets still to do x this session's pace. Pace is the median
+    // gap between ticked sets (set + rest + walking to the next station), so
+    // a long warm-up or one slow change-over doesn't skew it. Until three
+    // sets are ticked there's no pace yet, so assume 2.5 min a set.
+    tickTimes.sort((a, b) => a - b);
+    const gaps: number[] = [];
+    for (let i = 1; i < tickTimes.length; i++) {
+      const g = (tickTimes[i] - tickTimes[i - 1]) / 1000;
+      if (g > 0) gaps.push(g);
+    }
+    gaps.sort((a, b) => a - b);
+    const paceSec =
+      gaps.length >= 2
+        ? Math.min(360, Math.max(60, gaps[Math.floor(gaps.length / 2)]))
+        : 150;
+    const leftMin = Math.max(0, Math.round(((total - done) * paceSec) / 60));
+    return { done, total, tonnage, leftMin };
   })();
 
   const elapsedLabel = (() => {
@@ -1173,6 +1192,15 @@ export default function WorkoutForm({
                   {sessionStats.done}/{sessionStats.total}
                 </span>{" "}
                 sets
+                {sessionStats.done < sessionStats.total && (
+                  <>
+                    {" · "}
+                    <span style={{ color: "var(--fg-muted)" }}>
+                      ~{sessionStats.leftMin < 1 ? "<1" : sessionStats.leftMin}
+                    </span>{" "}
+                    min left
+                  </>
+                )}
                 {sessionStats.tonnage > 0 && (
                   <>
                     {" · "}
