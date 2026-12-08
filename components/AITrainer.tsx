@@ -11,6 +11,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { extractPlan, type WorkoutPlan } from "@/lib/workoutPlan";
+import { estimatePlanSec } from "@/lib/sessionPace";
+import { useSessionPace } from "@/lib/useSessionPace";
 import {
   COACH_ADJUST_EVENT,
   COACH_LOG_EVENT,
@@ -1434,41 +1436,6 @@ export default function AITrainer() {
   );
 }
 
-// Deterministic estimate of how long a coach plan will actually take to
-// complete. Computed client-side from the structured plan so it never
-// drifts from the prescription — the model never does math on duration.
-//
-// Rough per-set work times come from looking at real session pacing:
-// warm-ups are fast (light load, quick reset), working sets average
-// ~45s including unrack, the set itself, and re-rack. Rest is the
-// prescribed restSeconds between every set after the first. A 60s
-// transition between exercises covers walking to the next station,
-// setting up, and the first warm-up of the new lift.
-const WORK_SECS_WARMUP = 30;
-const WORK_SECS_WORKING = 45;
-const TRANSITION_SECS = 60;
-
-function estimatePlanDurationSeconds(plan: WorkoutPlan): number {
-  let total = 0;
-  plan.exercises.forEach((ex, i) => {
-    const sets = ex.sets ?? [];
-    if (sets.length === 0) return;
-    const work = sets.reduce(
-      (n, s) =>
-        n + (s.type === "WARMUP" ? WORK_SECS_WARMUP : WORK_SECS_WORKING),
-      0
-    );
-    const rest =
-      Math.max(0, sets.length - 1) *
-      (typeof ex.restSeconds === "number" && ex.restSeconds > 0
-        ? ex.restSeconds
-        : 90);
-    total += work + rest;
-    if (i < plan.exercises.length - 1) total += TRANSITION_SECS;
-  });
-  return total;
-}
-
 function formatDurationLabel(seconds: number): string {
   // Round to the nearest 5 minutes for sets <60min — feels more like a
   // human estimate than "37 min" precision. For longer sessions show
@@ -1683,7 +1650,10 @@ function LogPlanButton({
     0
   );
   const exerciseCount = plan.exercises.length;
-  const durationLabel = formatDurationLabel(estimatePlanDurationSeconds(plan));
+  // Same model, and the same personal pace, as the live header's time left
+  // (lib/sessionPace.ts) — warm-up block and ramp-up sets included.
+  const pace = useSessionPace();
+  const durationLabel = formatDurationLabel(estimatePlanSec(plan, pace));
 
   const onClick = async () => {
     if (pending) return;

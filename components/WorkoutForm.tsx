@@ -32,6 +32,8 @@ import SessionPartners from "@/components/SessionPartners";
 import WorkoutTimerStrip from "@/components/WorkoutTimerStrip";
 import LiveHRWidget from "@/components/LiveHRWidget";
 import GuidedWarmup, { type WarmupProgress } from "@/components/GuidedWarmup";
+import { estimateTimeLeftSec, warmupBlockSec } from "@/lib/sessionPace";
+import { useSessionPace } from "@/lib/useSessionPace";
 import {
   COACH_ADJUST_EVENT,
   COACH_LOG_EVENT,
@@ -231,6 +233,8 @@ export default function WorkoutForm({
   );
   // How far into that warm-up the athlete has got. Lives here rather than
   // inside GuidedWarmup so it's persisted with everything else.
+  // Athlete's own set-to-set pace, for the header's time left.
+  const sessionPace = useSessionPace();
   const [warmupProgress, setWarmupProgress] = useState<WarmupProgress | null>(
     null,
   );
@@ -768,13 +772,20 @@ export default function WorkoutForm({
     let done = 0;
     let total = 0;
     let tonnage = 0;
+    let rampLeft = 0;
     const tickTimes: number[] = [];
     for (const ex of exercises) {
       // A hold stores SECONDS in `reps`, so weight x reps on a 45-second
       // farmer carry with 100 lb would book 4,500 lb that was never lifted.
       // Its sets still count toward progress — only the tonnage is skipped.
       const timed = isTimedExercise(ex.exerciseName);
+      // Ramp-up sets are rarely ticked, so they count as time still ahead
+      // only until the lift's first working set is done.
+      const started = ex.sets.some(
+        (s) => s.completed && s.type !== "WARMUP" && s.type !== CARDIO_SET_TYPE
+      );
       for (const s of ex.sets) {
+        if (s.type === "WARMUP" && !started && !s.completed) rampLeft++;
         // A treadmill bout isn't a set; the header counts sets.
         if (s.type === "WARMUP" || s.type === CARDIO_SET_TYPE) continue;
         total++;
@@ -788,22 +799,42 @@ export default function WorkoutForm({
         if (Number.isFinite(w) && Number.isFinite(r)) tonnage += w * r;
       }
     }
-    // Time left = sets still to do x this session's pace. Pace is the median
-    // gap between ticked sets (set + rest + walking to the next station), so
-    // a long warm-up or one slow change-over doesn't skew it. Until three
-    // sets are ticked there's no pace yet, so assume 2.5 min a set.
-    tickTimes.sort((a, b) => a - b);
-    const gaps: number[] = [];
-    for (let i = 1; i < tickTimes.length; i++) {
-      const g = (tickTimes[i] - tickTimes[i - 1]) / 1000;
-      if (g > 0) gaps.push(g);
+    // Time left uses the same model as the coach's plan length
+    // (lib/sessionPace.ts): guided warm-up still ahead, ramp-up sets, the
+    // lead-in to the first working set, then sets left x pace.
+    const warmupItems = warmup?.items ?? [];
+    const warmupTotalSec = warmupBlockSec(warmupItems);
+    let warmupLeftSec = 0;
+    if (warmupItems.length > 0 && done === 0) {
+      const mode = warmupProgress?.mode ?? "idle";
+      if (mode === "idle") warmupLeftSec = warmupTotalSec;
+      else if (mode === "running" && warmupProgress) {
+        const idx = Math.max(0, warmupProgress.idx);
+        warmupLeftSec = warmupBlockSec(warmupItems.slice(idx + 1));
+        const cur = warmupItems[idx];
+        if (cur) {
+          const curSec = warmupBlockSec([cur]);
+          warmupLeftSec +=
+            warmupProgress.counting && warmupProgress.endsAt
+              ? Math.max(0, (warmupProgress.endsAt - nowTick) / 1000)
+              : curSec;
+        }
+      }
     }
-    gaps.sort((a, b) => a - b);
-    const paceSec =
-      gaps.length >= 2
-        ? Math.min(360, Math.max(60, gaps[Math.floor(gaps.length / 2)]))
-        : 150;
-    const leftMin = Math.max(0, Math.round(((total - done) * paceSec) / 60));
+    const leftSec = startedAt
+      ? estimateTimeLeftSec({
+          now: nowTick,
+          startedAt: startedAt.getTime(),
+          ticks: tickTimes,
+          workingTotal: total,
+          workingDone: done,
+          rampLeft,
+          warmupLeftSec,
+          warmupTotalSec,
+          pace: sessionPace,
+        })
+      : 0;
+    const leftMin = Math.round(leftSec / 60);
     return { done, total, tonnage, leftMin };
   })();
 
