@@ -11,6 +11,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { extractPlan, type WorkoutPlan } from "@/lib/workoutPlan";
+import { shrinkImage } from "@/lib/shrinkImage";
 import { estimatePlanSec } from "@/lib/sessionPace";
 import { useSessionPace } from "@/lib/useSessionPace";
 import {
@@ -67,6 +68,7 @@ type Message = {
   id: string;
   role: string;
   content: string;
+  imageUrl?: string | null;
   createdAt: string;
   logged?: LoggedSummary;
   pendingLog?: PendingLog;
@@ -304,6 +306,14 @@ export default function AITrainer() {
   const sendRef = useRef<((text: string) => void) | null>(null);
   const [streaming, setStreaming] = useState("");
   const [clearedAt, setClearedAt] = useState<number>(0);
+  // A photo picked for the next message. Upload starts the moment it's
+  // picked so Send doesn't wait on it; `upload` resolves to the Blob URL.
+  const [attachment, setAttachment] = useState<{
+    preview: string;
+    upload: Promise<string>;
+  } | null>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -818,8 +828,31 @@ export default function AITrainer() {
     );
   };
 
+  const pickPhoto = async (picked: File | undefined) => {
+    if (!picked) return;
+    setAttachError(null);
+    const file = await shrinkImage(picked, 1600);
+    const preview = URL.createObjectURL(file);
+    const upload = (async () => {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("kind", "coach");
+      const r = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.url) throw new Error(data.error || "Upload failed");
+      return data.url as string;
+    })();
+    // Surface a failed upload right away instead of only on Send.
+    upload.catch((e: Error) => {
+      setAttachError(e.message || "Upload failed");
+      setAttachment((cur) => (cur?.upload === upload ? null : cur));
+    });
+    setAttachment({ preview, upload });
+  };
+
   const send = async (text: string) => {
-    if (!text.trim() || loading) return;
+    if ((!text.trim() && !attachment) || loading) return;
+    const sending = attachment;
     pinBottomRef.current = false;
     if (listening) stopVoice();
     // Cancel any background-recovery poll so its hydrate can't clobber the
@@ -829,6 +862,8 @@ export default function AITrainer() {
       pollRef.current = null;
     }
     setInput("");
+    setAttachment(null);
+    setAttachError(null);
     setLoading(true);
     setStreaming("");
 
@@ -836,6 +871,7 @@ export default function AITrainer() {
       id: Date.now().toString(),
       role: "user",
       content: text,
+      imageUrl: sending?.preview ?? null,
       createdAt: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, userMsg]);
@@ -843,11 +879,26 @@ export default function AITrainer() {
     const controller = new AbortController();
     abortRef.current = controller;
 
+    let imageUrl: string | null = null;
+    if (sending) {
+      try {
+        imageUrl = await sending.upload;
+      } catch (e) {
+        // Upload died: take the optimistic bubble back out and hand the
+        // text back so nothing typed is lost.
+        setMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
+        setInput(text);
+        setAttachError((e as Error).message || "Photo upload failed");
+        setLoading(false);
+        return;
+      }
+    }
+
     try {
       const res = await fetch("/api/trainer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, clearedAt }),
+        body: JSON.stringify({ message: text, clearedAt, imageUrl }),
         signal: controller.signal,
       });
 
@@ -1164,6 +1215,16 @@ export default function AITrainer() {
                       boxShadow: "0 10px 22px -12px var(--accent-ring)",
                     }}
                   >
+                    {m.imageUrl && (
+                      <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block -mx-2 -mt-1.5 mb-1.5">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={m.imageUrl}
+                          alt="Photo sent to coach"
+                          className="rounded-[14px] max-h-72 w-auto object-cover"
+                        />
+                      </a>
+                    )}
                     {m.content}
                   </div>
                 ) : (
@@ -1346,6 +1407,44 @@ export default function AITrainer() {
               WebkitBackdropFilter: "blur(16px) saturate(1.4)",
             }}
           >
+            {(attachment || attachError) && (
+              <div className="flex items-center gap-2 mb-2 px-1">
+                {attachment && (
+                  <div className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={attachment.preview}
+                      alt="Photo to send"
+                      className="h-16 w-16 rounded-xl object-cover"
+                      style={{ border: "1px solid var(--border-strong)" }}
+                    />
+                    <button
+                      onClick={() => setAttachment(null)}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center text-[11px]"
+                      style={{ background: "var(--fg)", color: "var(--bg)" }}
+                      aria-label="Remove photo"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+                {attachError && (
+                  <p className="text-[12px]" style={{ color: "#ef4444" }}>
+                    {attachError}
+                  </p>
+                )}
+              </div>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                pickPhoto(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
             <div
               className="flex items-end gap-0 rounded-[18px] overflow-hidden pr-1.5"
               style={{
@@ -1362,11 +1461,36 @@ export default function AITrainer() {
                 onKeyDown={(e) =>
                   e.key === "Enter" && !e.shiftKey && send(input)
                 }
-                placeholder="Message Coach"
+                placeholder={attachment ? "Add a note (optional)" : "Message Coach"}
                 disabled={loading}
-                className="flex-1 text-[15px] px-4 py-3 focus:outline-none disabled:opacity-50 bg-transparent"
+                className="flex-1 min-w-0 text-[15px] px-4 py-3 focus:outline-none disabled:opacity-50 bg-transparent"
                 style={{ color: "var(--fg)" }}
               />
+              <button
+                onClick={() => fileRef.current?.click()}
+                disabled={loading}
+                className="my-1 mr-1 w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition-transform disabled:opacity-30"
+                style={{
+                  background: "var(--bg-card)",
+                  color: "var(--fg)",
+                  border: "1px solid var(--border-strong)",
+                }}
+                aria-label="Attach a photo"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+              </button>
               {voiceSupported && (
                 <button
                   onClick={listening ? stopVoice : startVoice}
@@ -1407,10 +1531,10 @@ export default function AITrainer() {
               )}
               <button
                 onClick={() => send(input)}
-                disabled={!input.trim() || loading}
+                disabled={(!input.trim() && !attachment) || loading}
                 className="my-1 w-9 h-9 rounded-full flex items-center justify-center disabled:opacity-30 transition-opacity"
                 style={{
-                  background: input.trim() ? "var(--accent)" : "var(--border)",
+                  background: input.trim() || attachment ? "var(--accent)" : "var(--border)",
                   color: "#0a0a0a",
                 }}
                 aria-label="Send"

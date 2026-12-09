@@ -179,6 +179,41 @@ async function synthesizePlanBlock(
   return "```workout-plan\n" + jsonRaw + "\n```";
 }
 
+// Only photos this athlete uploaded through /api/upload (kind "coach") are
+// accepted — anything else would let the server fetch arbitrary URLs.
+function isOwnCoachImage(url: unknown, userId: string): url is string {
+  if (typeof url !== "string") return false;
+  try {
+    const u = new URL(url);
+    return (
+      u.protocol === "https:" &&
+      u.hostname.endsWith(".public.blob.vercel-storage.com") &&
+      u.pathname.startsWith(`/coach/${userId}/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+type ImagePart = { inlineData: { mimeType: string; data: string } };
+
+async function loadImagePart(url: string): Promise<ImagePart | null> {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const mimeType = (r.headers.get("content-type") ?? "image/jpeg").split(";")[0];
+    if (!mimeType.startsWith("image/")) return null;
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 8 * 1024 * 1024) return null;
+    return { inlineData: { mimeType, data: buf.toString("base64") } };
+  } catch {
+    return null;
+  }
+}
+
+const CLAUDE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
+type ClaudeImageType = (typeof CLAUDE_IMAGE_TYPES)[number];
+
 export async function GET() {
   const userId = await requireAuth();
   // Fetch the NEWEST 50, then flip back to ascending for display. Ordering
@@ -196,9 +231,13 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const userId = await requireAuth();
-    const { message, clearedAt } = await req.json();
+    const body = await req.json();
+    const clearedAt = body.clearedAt;
+    const imageUrl = isOwnCoachImage(body.imageUrl, userId) ? body.imageUrl : null;
+    const message: string = typeof body.message === "string" ? body.message : "";
 
-    if (!message?.trim()) return Response.json({ error: "Empty message" }, { status: 400 });
+    if (!message.trim() && !imageUrl)
+      return Response.json({ error: "Empty message" }, { status: 400 });
 
     // "Clear chat" sends the timestamp it was cleared at. Honor it so the
     // coach's context starts fresh from that point — otherwise it keeps
@@ -1559,8 +1598,26 @@ ${user.coachPrompt.trim()}`
 }${preferredWarmupsBlock}`;
 
     await prisma.trainerMessage.create({
-      data: { userId, role: "user", content: message },
+      data: { userId, role: "user", content: message, imageUrl },
     });
+
+    // The photo on this message, plus the two most recent ones earlier in the
+    // chat so a follow-up ("what about my left side in that pic?") still has
+    // the picture in front of the coach.
+    const historyImageIds = new Set(
+      history.filter((m) => m.imageUrl).slice(-2).map((m) => m.id),
+    );
+    const [currentImage, ...historyImageList] = await Promise.all([
+      imageUrl ? loadImagePart(imageUrl) : Promise.resolve(null),
+      ...history.map((m) =>
+        historyImageIds.has(m.id) && m.imageUrl
+          ? loadImagePart(m.imageUrl)
+          : Promise.resolve(null),
+      ),
+    ]);
+    const historyImages = new Map(
+      history.map((m, i) => [m.id, historyImageList[i]] as const),
+    );
 
     // Parse the athlete's message for any sets they appear to have just
     // reported. We DON'T commit them yet — the user might have been
@@ -1569,7 +1626,7 @@ ${user.coachPrompt.trim()}`
     // /api/trainer/confirm-log endpoint actually appends if they tap ✓.
     let pendingParsed: Awaited<ReturnType<typeof parseLiveLog>> = [];
     try {
-      pendingParsed = await parseLiveLog(
+      if (message.trim()) pendingParsed = await parseLiveLog(
         userId,
         message,
         history.map((m) => ({ role: m.role, content: m.content }))
@@ -1578,10 +1635,14 @@ ${user.coachPrompt.trim()}`
       console.error("Live-log parse failed:", err);
     }
 
-    const geminiHistory = history.map((m) => ({
-      role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.content }],
-    }));
+    const geminiHistory = history.map((m) => {
+      const img = historyImages.get(m.id);
+      const text = m.content || (m.imageUrl ? "(sent a photo)" : "");
+      return {
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text }, ...(img ? [img] : [])] as ({ text: string } | ImagePart)[],
+      };
+    });
 
     const encoder = new TextEncoder();
     let fullResponse = "";
@@ -1596,7 +1657,7 @@ ${user.coachPrompt.trim()}`
     // regardless of which model wrote the prose, so it never adds Pro latency.
     const SYNTH_MODEL = "gemini-2.5-flash";
 
-    let liveMessage = message;
+    let liveMessage = message.trim() ? message : "(no text — just the photo)";
 
     // The prescription format lives in the system prompt, thousands of words
     // from where the model starts writing, and Flash reliably drifts back to
@@ -1709,13 +1770,21 @@ Keep the entire reply under ~40 words. Do not restate the numbers they reported 
 EXCEPTION — if the athlete's message ALSO contains a real question, planning request, or asks for analysis, switch to a normal full coaching response. Briefly acknowledge the set in one line, then answer the question properly. Still never output mode labels or restate the reported numbers verbatim.]`;
     }
 
+    if (imageUrl) {
+      liveMessage += currentImage
+        ? `\n\n[The athlete attached a photo with this message. Look at it closely and coach off what you actually see — form (joint angles, bar path, depth, back position), physique (development, symmetry, what to prioritise), a meal (rough portions and macros), equipment or a machine (how to set it up and use it), or a screenshot (read it). Only describe what is visible; if the photo is unclear or doesn't show what you need, say what you'd need instead of guessing. Never comment on attractiveness — keep it to training.]`
+        : `\n\n[The athlete attached a photo but it failed to load. Tell them briefly and ask them to resend it.]`;
+    }
+
     const tryStream = async (modelName: string) => {
       const model = genAI.getGenerativeModel({
         model: modelName,
         systemInstruction: systemPrompt,
       });
       const chat = model.startChat({ history: geminiHistory });
-      return chat.sendMessageStream(liveMessage);
+      return chat.sendMessageStream(
+        currentImage ? [{ text: liveMessage }, currentImage] : liveMessage,
+      );
     };
 
     const stream = new ReadableStream({
@@ -1784,30 +1853,41 @@ EXCEPTION — if the athlete's message ALSO contains a real question, planning r
         // 5min are much faster on the input side.
         const runAnthropicAttempt = async () => {
           if (!anthropic) throw new Error("Anthropic not configured");
+          type ClaudeBlock =
+            | { type: "text"; text: string }
+            | {
+                type: "image";
+                source: { type: "base64"; media_type: ClaudeImageType; data: string };
+              };
+          const toBlocks = (parts: ({ text: string } | ImagePart)[]): ClaudeBlock[] =>
+            parts.flatMap((p): ClaudeBlock[] => {
+              if ("text" in p) return p.text ? [{ type: "text", text: p.text }] : [];
+              const mt = p.inlineData.mimeType as ClaudeImageType;
+              return CLAUDE_IMAGE_TYPES.includes(mt)
+                ? [{ type: "image", source: { type: "base64", media_type: mt, data: p.inlineData.data } }]
+                : [];
+            });
           const claudeMessages: {
             role: "user" | "assistant";
-            content: string;
+            content: ClaudeBlock[];
           }[] = [];
-          for (const m of geminiHistory) {
-            const role = m.role === "model" ? "assistant" : "user";
-            const content = m.parts.map((p) => p.text).join("");
+          const pushBlocks = (role: "user" | "assistant", blocks: ClaudeBlock[]) => {
+            if (blocks.length === 0) return;
             const last = claudeMessages[claudeMessages.length - 1];
-            if (last && last.role === role) {
-              last.content += "\n\n" + content;
-            } else {
-              claudeMessages.push({ role, content });
-            }
+            if (last && last.role === role) last.content.push(...blocks);
+            else claudeMessages.push({ role, content: blocks });
+          };
+          for (const m of geminiHistory) {
+            pushBlocks(m.role === "model" ? "assistant" : "user", toBlocks(m.parts));
           }
           // Ensure first message is "user" (Anthropic requires it)
           while (claudeMessages.length && claudeMessages[0].role !== "user") {
             claudeMessages.shift();
           }
-          const last = claudeMessages[claudeMessages.length - 1];
-          if (last && last.role === "user") {
-            last.content += "\n\n" + liveMessage;
-          } else {
-            claudeMessages.push({ role: "user", content: liveMessage });
-          }
+          pushBlocks(
+            "user",
+            toBlocks([{ text: liveMessage }, ...(currentImage ? [currentImage] : [])]),
+          );
 
           try {
             const stream = anthropic.messages.stream({

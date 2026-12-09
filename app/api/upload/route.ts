@@ -31,7 +31,13 @@ export async function POST(req: NextRequest) {
 
   const kindRaw = form.get("kind");
   const kind =
-    kindRaw === "avatar" ? "avatars" : kindRaw === "cover" ? "covers" : "posts";
+    kindRaw === "avatar"
+      ? "avatars"
+      : kindRaw === "cover"
+        ? "covers"
+        : kindRaw === "coach"
+          ? "coach"
+          : "posts";
 
   const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
   const key = `${kind}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
