@@ -351,16 +351,19 @@ export type BlockSpec = {
 const POWER_BUILDING: BlockSpec = {
   summary: "Heavy top set of 3–5, then volume work under it",
   oneLine:
-    "one heavy top set of 3-5 @RIR1-2, then 65-75% back-offs and 8-12 accessories",
+    "one heavy top set of 3-5 @RIR1-2, then back-offs at the athlete's own last back-off load and 8-12 accessories",
   detail: `— POWER-BUILDING —
 Every compound lift gets one heavy top set, then volume work under it.
 
 Top set: 3-5 reps at RIR 1-2. Prescribe equal or greater load than LAST's
 top set unless naming a reason not to.
 
-Back-off sets: 3-4 sets at 65-75% of the top set load, 6-10 reps, RIR 2-3.
-This is where the volume lives — the top set is a strength test, not the
-stimulus.
+Back-off sets: 3-4 sets, 6-10 reps, RIR 2-3. Their LOAD comes from the
+athlete's own last back-off sets (the BACK-OFFS LAST figure): hold or beat
+it. 65-75% of the top set is only a starting point for a lift with no
+back-off history — never use it to cut back-offs the athlete has already
+been handling heavier. This is where the volume lives — the top set is a
+strength test, not the stimulus.
 
 Isolation/accessory work: 2-3 sets, 8-12 reps, RIR 1-2 — stop 1-2 reps
 short of failure. Straight sets only, no top-set structure.
@@ -627,6 +630,11 @@ Rest: as long as they want. There is nothing to be gained from density.
 
 FORBIDDEN: PR attempts, AMRAPs, sets to failure, new exercises, added
 weight over last week.
+
+A deload covers the WHOLE session: top sets included (no top set heavier
+than ~80% of last week's, no singles or triples near a max), back-offs
+and accessories cut too. Keeping a full-weight top set and trimming only
+the back-offs is NOT a deload — never call that a deload.
 
 Give one technique focus per main lift and say it plainly — the light
 loads are the reason this week is the best time to fix something. Tell the

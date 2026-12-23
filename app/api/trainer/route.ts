@@ -272,8 +272,8 @@ export async function POST(req: NextRequest) {
             orderBy: { order: "asc" },
           },
         },
+        // Every logged workout: the coach plans off the athlete's whole history.
         orderBy: { date: "desc" },
-        take: 30,
       }),
       prisma.personalRecord.findMany({
         where: { userId, type: "WEIGHT" },
@@ -610,7 +610,16 @@ Only include zones that actually have time in them. Lead with one line of plain 
     // logged 230. The bar for "progress" is the LAST line, not the best line.
     const exerciseHistory = new Map<
       string,
-      { name: string; lastSeenDays: number; entries: string[] }
+      {
+        name: string;
+        lastSeenDays: number;
+        entries: string[];
+        // all-time, across every logged session
+        sessions: number;
+        firstDate: Date;
+        best: { weight: number; reps: number; date: Date; e1rm: number } | null;
+        monthBest: Map<string, { weight: number; reps: number }>;
+      }
     >();
     for (const w of workouts) {
       if (shapeForType(w.type) !== "STRENGTH") continue;
@@ -629,13 +638,41 @@ Only include zones that actually have time in them. Lead with one line of plain 
             name: e.exercise.name,
             lastSeenDays: daysAgo,
             entries: [],
+            sessions: 0,
+            firstDate: new Date(w.date),
+            best: null,
+            monthBest: new Map(),
           });
         }
         const slot = exerciseHistory.get(key)!;
+        // All-time stats (workouts are newest-first, so the last one seen is the first ever).
+        slot.sessions++;
+        slot.firstDate = new Date(w.date);
+        const tw = topSet.weight ?? 0;
+        const tr = topSet.reps ?? 0;
+        const e1rm = tw * (1 + Math.min(tr, 12) / 30);
+        if (tw > 0 && (!slot.best || e1rm > slot.best.e1rm)) {
+          slot.best = { weight: tw, reps: tr, date: new Date(w.date), e1rm };
+        }
+        const mk = format(new Date(w.date), "MMM yy");
+        const mb = slot.monthBest.get(mk);
+        if (!mb || tw > mb.weight || (tw === mb.weight && tr > mb.reps)) slot.monthBest.set(mk, { weight: tw, reps: tr });
         if (slot.entries.length < 6) {
           const isLast = slot.entries.length === 0;
           const rir = topSet.rir != null ? `@RIR${topSet.rir}` : "";
-          const line = `${working.length}×(top ${topSet.weight ?? 0}lb×${topSet.reps}${rir})`;
+          // Every working set, not just the top one: the back-off loads are part
+          // of the progression. Hidden, the coach re-derived them from a textbook
+          // percentage (65-75% → 170lb) when the athlete's last back-offs were 215.
+          const allSame = working.every((x) => (x.weight ?? 0) === tw);
+          const backOffs = working.filter((x) => x !== topSet);
+          const line = allSame
+            ? `${working.length}×${tw}lb (reps ${working.map((x) => x.reps).join("/")})${rir ? ` top ${rir}` : ""}`
+            : `top ${tw}lb×${tr}${rir}, then ${backOffs.map((x) => `${x.weight ?? 0}×${x.reps}${x.rir != null ? `@RIR${x.rir}` : ""}`).join(", ")}`;
+          const heaviestBackOff = backOffs.length ? Math.max(...backOffs.map((x) => x.weight ?? 0)) : 0;
+          const backOffRule =
+            !allSame && heaviestBackOff > 0
+              ? ` BACK-OFFS LAST: ${heaviestBackOff}lb — hold or beat that load on the back-off sets. Never cut it outside a DELOAD week; if recovery forces a lighter day, name that reason.`
+              : "";
           // The floor for today, stated in the athlete's own numbers rather
           // than an invented increment — the size of a sensible jump depends
           // on the lift, the block and the bar, which the coach judges, not us.
@@ -658,21 +695,31 @@ Only include zones that actually have time in them. Lead with one line of plain 
                 ? ` → CEILING: that set went to RIR${topSet.rir} — add a set or slow the tempo rather than assuming more reps are there.`
                 : ` → BEAT THIS: more than ${topSet.reps} reps, or add load.`;
           slot.entries.push(
-            isLast ? `LAST (${daysAgo}d ago): ${line}${beat}` : `${daysAgo}d ago: ${line}`
+            isLast ? `LAST (${daysAgo}d ago): ${line}${beat}${backOffRule}` : `${daysAgo}d ago: ${line}`
           );
         }
       }
     }
-    // Recency-ordered, not frequency-ordered: the cap used to drop a lift the
-    // athlete trained last week in favour of one they did six times in April,
-    // which left the coach with no anchor for the very session it was about
-    // to prescribe. 30 covers the full working vocabulary of both current
-    // athletes (33 and 41 distinct lifts, most of them one-offs).
-    const progressionLines = Array.from(exerciseHistory.values())
-      .sort((a, b) => a.lastSeenDays - b.lastSeenDays)
-      .slice(0, 30)
-      .map((x) => `- ${x.name}:\n    ${x.entries.join("\n    ")}`)
+    // Recency-ordered. Lifts trained in the last ~4 months get their recent
+    // sessions in full; every lift (however old) gets an ALL-TIME line built
+    // from the athlete's whole history, so long-term trends and old bests are
+    // there to plan against.
+    const allTime = (x: { sessions: number; firstDate: Date; best: { weight: number; reps: number; date: Date } | null; monthBest: Map<string, { weight: number; reps: number }> }) => {
+      const months = [...x.monthBest.entries()].reverse().map(([m, v]) => `${m} ${v.weight}×${v.reps}`);
+      const best = x.best ? ` · best ${x.best.weight}lb×${x.best.reps} (${format(x.best.date, "MMM d, yyyy")})` : "";
+      return `ALL-TIME: ${x.sessions} session${x.sessions === 1 ? "" : "s"} since ${format(x.firstDate, "MMM yyyy")}${best} · best top set by month: ${months.join(", ")}`;
+    };
+    const historyRows = Array.from(exerciseHistory.values()).sort((a, b) => a.lastSeenDays - b.lastSeenDays);
+    const progressionLines = historyRows
+      .filter((x) => x.lastSeenDays <= 120)
+      .map((x) => `- ${x.name}:\n    ${allTime(x)}\n    ${x.entries.join("\n    ")}`)
       .join("\n");
+    const olderLifts = historyRows.filter((x) => x.lastSeenDays > 120);
+    const olderLiftLines = olderLifts.length
+      ? `\nLIFTS NOT TRAINED IN 4+ MONTHS (from their full history):\n${olderLifts
+          .map((x) => `- ${x.name} (last ${x.lastSeenDays}d ago): ${allTime(x)}`)
+          .join("\n")}`
+      : "";
 
     const topPRs = Object.values(
       prs.reduce((acc, pr) => {
@@ -812,9 +859,8 @@ Calibrate today's intensity and volume to this: a low recovery score, short or p
     })();
 
     // Where the athlete is in their declared training cycle. Computed, not
-    // inferred: the coach's deepest view is the last 30 workouts (~7 weeks for
-    // a 4-day-a-week lifter), which can't see a block boundary or the last
-    // deload, and guessing at them produces confident wrong programming.
+    // inferred: guessing a block boundary or the last deload from session
+    // history produces confident wrong programming.
     const periodizationBlock = (() => {
       const cfg = blockCfg;
       if (!isValidConfig(cfg)) return "";
@@ -869,7 +915,8 @@ ${blockRules(state.isDeloadWeek ? deloadSpec(cfg.deloadReductionPct) : blockSpec
 ${
   state.isDeloadWeek
     ? `WHERE THIS WEEK SITS: a scheduled deload. The block is PAUSED, not advanced — after this week they return to ${state.nextUp}.`
-    : `WHERE THIS WEEK SITS: week ${state.weekInBlock} of ${state.blockWeeks} — ${weekPosition}
+    : `THIS IS NOT A DELOAD WEEK. Never tell the athlete it is one, and never cut loads "for the deload". If the recovery data calls for a lighter day, say exactly that ("recovery is low, so lighter today"), not "deload".
+WHERE THIS WEEK SITS: week ${state.weekInBlock} of ${state.blockWeeks} — ${weekPosition}
 - ${state.weeksUntilDeload === 0 ? "Next week is a deload, so this week can be the hardest of the block — spend the fatigue, it gets refunded." : state.weeksUntilDeload != null ? `${state.weeksUntilDeload} training week${state.weeksUntilDeload === 1 ? "" : "s"} until the deload — pace accumulated fatigue accordingly.` : "No scheduled deload; watch the recovery data for when one is earned."}`
 }
 
@@ -1548,13 +1595,13 @@ Sessions are logged across categories — weight training, running, hiking, cycl
 - Reference heart rate zones when HR data is logged (Z2/Z3/Z4/Z5 interpretation).
 - If the athlete mixes modalities, coach them as the whole athlete — conditioning affects lifting, lifting affects running, etc.
 
-RECENT SESSIONS (the last ${recentSessionsCount} logged, most recent first, full set-by-set breakdown — USE THIS DATA when giving advice; do not make up numbers, reference actual loads, reps, and trends. For each lift's longer arc, use the PER-EXERCISE PROGRESSION block below; if the athlete references a session older than what's shown here, say you'd need them to pull it up rather than guessing):
+RECENT SESSIONS (the last ${recentSessionsCount} logged, most recent first, full set-by-set breakdown — USE THIS DATA when giving advice; do not make up numbers, reference actual loads, reps, and trends. For each lift's longer arc, use the PER-EXERCISE PROGRESSION block below, which covers the athlete's ENTIRE logged history (${workouts.length} sessions since ${workouts.length ? format(new Date(workouts[workouts.length - 1].date), "MMM d, yyyy") : "—"}) through each lift's ALL-TIME line):
 ${recentWorkouts.join("\n\n") || "No sessions logged yet."}
 ${setHrLegend}
-PER-EXERCISE PROGRESSION (each lift's top working set across its most recent appearances, lifts most recently trained first — use these to judge whether the athlete is progressing, stalling, or regressing on any given movement).
+PER-EXERCISE PROGRESSION (every lift the athlete has ever logged, most recently trained first. Each has an ALL-TIME line — total sessions, all-time best, and the best top set of every month since they started — then its most recent sessions set by set: the top set AND every back-off set. Use the ALL-TIME line for long-term planning (where the lift was months ago, how fast it has really moved, an old best worth returning to) and the recent lines to judge whether it is progressing, stalling, or regressing right now).
 THE BLOCK OWNS THE REP RANGE; THE LAST LINE OWNS THE LOAD. When a lift's LAST reps sit outside the range today's TRAINING BLOCK calls for, re-anchor that lift into the block's range: that is a change of range, not a regression, and the load which supports it will usually be LIGHTER than the LAST line. Name it in one bullet ("moving off the strength triples into 8s") and move on. The "never prescribe under" clause guards against drifting down inside the same rep range — it never forces a strength block's load into a hypertrophy week.
 A lift marked CEILING instead of BEAT THIS had its top set taken to failure: that load is spent for now, and asking for more reps at it prescribes a set the athlete cannot hit.
-${progressionLines || "No strength exercises logged yet."}
+${progressionLines || "No strength exercises logged yet."}${olderLiftLines}
 
 HOW TO USE THE LINE MARKED "LAST" — this is the single most important rule for prescribing loads:
 - The LAST line is what the athlete ACTUALLY DID the last time they trained that lift. It is the ONLY valid anchor for today's prescription. Every working load and rep target you prescribe must be derived from it.
