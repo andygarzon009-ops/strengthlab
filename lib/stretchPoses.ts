@@ -34,12 +34,16 @@ export type PoseFrame = {
   armB?: Limb;
   legA?: Limb;
   legB?: Limb;
+  // Heel → toe. Only drawn where the foot's angle IS the drill (slant board).
+  foot?: [Pt, Pt];
 };
 
 export type PoseProp =
   | { kind: "floor" }
   | { kind: "wall"; x: number }
   | { kind: "roller"; at: Pt; r?: number }
+  // A slant board in profile: the sloped edge runs low → high.
+  | { kind: "wedge"; low: Pt; high: Pt }
   // A bar drawn between the two hands of whichever frame is showing.
   | { kind: "handbar" };
 
@@ -89,6 +93,12 @@ export const STRETCH_POSES = [
   "ninety-ninety",
   "butchers-block",
   "crawl",
+  // slant board
+  "slant-calf",
+  "slant-soleus",
+  "slant-calf-raise",
+  "slant-hinge",
+  "slant-squat",
   // soft tissue
   "foamroll-quad",
   "foamroll-hamstring",
@@ -112,7 +122,106 @@ const POSE_SET = new Set<string>(STRETCH_POSES);
 
 const FLOOR: PoseProp[] = [{ kind: "floor" }];
 
+// Slant board with the high edge in front (toes up) or behind (heels up).
+const TOES_UP: PoseProp = { kind: "wedge", low: [44, 92], high: [84, 76] };
+const HEELS_UP: PoseProp = { kind: "wedge", low: [84, 92], high: [44, 76] };
+
 export const POSES: Record<StretchPose, PoseDef> = {
+  // ---- slant board -------------------------------------------------------
+  // Straight-knee calf stretch: toes uphill, hands on a wall for balance.
+  "slant-calf": {
+    motion: "breathe",
+    props: [{ kind: "floor" }, TOES_UP, { kind: "wall", x: 103 }],
+    frames: [
+      {
+        head: [58, 17],
+        neck: [57, 27],
+        hip: [56, 50],
+        armA: [[57, 30], [78, 36], [99, 38]],
+        legA: [[56, 50], [55, 68], [54, 86]],
+        foot: [[54, 86], [67, 81]],
+      },
+    ],
+  },
+
+  // Same stance with the knees driven forward and the heels still down.
+  "slant-soleus": {
+    motion: "breathe",
+    props: [{ kind: "floor" }, TOES_UP, { kind: "wall", x: 103 }],
+    frames: [
+      {
+        head: [56, 21],
+        neck: [54, 31],
+        hip: [49, 53],
+        armA: [[54, 34], [77, 40], [99, 42]],
+        legA: [[49, 53], [65, 67], [54, 86]],
+        foot: [[54, 86], [67, 81]],
+      },
+    ],
+  },
+
+  // Heels lift and lower on the slope; the toes never move.
+  "slant-calf-raise": {
+    props: [{ kind: "floor" }, TOES_UP, { kind: "wall", x: 103 }],
+    frames: [
+      {
+        head: [58, 18],
+        neck: [57, 27],
+        hip: [56, 50],
+        armA: [[57, 30], [78, 36], [99, 38]],
+        legA: [[56, 50], [55, 68], [54, 86]],
+        foot: [[54, 86], [67, 81]],
+      },
+      {
+        head: [59, 8],
+        neck: [58, 17],
+        hip: [57, 40],
+        armA: [[58, 20], [78, 30], [99, 38]],
+        legA: [[57, 40], [56, 58], [55, 76]],
+        foot: [[55, 76], [67, 81]],
+      },
+    ],
+  },
+
+  // Hip hinge with the toes up: flat back, hips behind the heels.
+  "slant-hinge": {
+    motion: "breathe",
+    props: [{ kind: "floor" }, TOES_UP],
+    frames: [
+      {
+        head: [78, 39],
+        neck: [69, 43],
+        hip: [46, 50],
+        armA: [[68, 45], [70, 58], [67, 70]],
+        legA: [[46, 50], [51, 68], [54, 86]],
+        foot: [[54, 86], [67, 81]],
+      },
+    ],
+  },
+
+  // Heels-elevated squat: facing downhill, torso tall, knees over the toes.
+  "slant-squat": {
+    props: [{ kind: "floor" }, HEELS_UP],
+    frames: [
+      {
+        head: [58, 10],
+        neck: [57, 20],
+        hip: [56, 42],
+        armA: [[57, 23], [70, 28], [83, 27]],
+        legA: [[56, 42], [58, 60], [54, 78]],
+        foot: [[54, 78], [67, 83]],
+      },
+      {
+        head: [63, 35],
+        neck: [60, 45],
+        hip: [51, 66],
+        armA: [[60, 48], [73, 51], [86, 49]],
+        legA: [[51, 66], [69, 67], [54, 78]],
+        foot: [[54, 78], [67, 83]],
+      },
+    ],
+  },
+
   // ---- static holds ------------------------------------------------------
   // Note on limb emphasis: legA/armA draw at full strength and legB/armB at
   // 45% (the "far side" of the body). Whichever limb carries the meaning of
@@ -995,6 +1104,15 @@ export function resolvePose(
   if (pose && POSE_SET.has(pose)) return pose;
 
   const n = (name || "").toLowerCase();
+
+  // On a slant board the board decides the figure, not the muscle word.
+  if (/\bslant/.test(n)) {
+    if (/squat/.test(n)) return "slant-squat";
+    if (/raise/.test(n)) return "slant-calf-raise";
+    if (/hinge|hamstring|fold|good morning/.test(n)) return "slant-hinge";
+    if (/soleus|bent/.test(n)) return "slant-soleus";
+    if (/calf|gastroc|ankle|achilles/.test(n)) return "slant-calf";
+  }
 
   // A rolling/release drill: pick the roller figure for whatever it targets.
   if (ROLL_WORDS.some((w) => n.includes(w)) || kind === "foamroll") {

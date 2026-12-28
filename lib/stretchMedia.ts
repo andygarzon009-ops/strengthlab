@@ -139,6 +139,8 @@ export const STRETCH_MEDIA_CREDIT = "Exercise animations © Gym Visual";
 export function stretchMediaSrc(name: string | null | undefined): string | null {
   if (!name) return null;
   const n = name.toLowerCase();
+  // Every clip is filmed on flat ground, and the slope is the whole drill.
+  if (/\bslant/.test(n)) return null;
   for (const c of CLIPS) {
     if (!c.subject.test(n)) continue;
     if (c.position && !c.position.test(n)) continue;

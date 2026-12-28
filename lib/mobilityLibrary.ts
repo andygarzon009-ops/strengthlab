@@ -232,6 +232,50 @@ export const DRILLS: Record<string, MobilityDrill[]> = {
       regression: "pillow between the knees and a smaller reach",
     },
   ],
+  // Needs a slant board, so it only reaches the prompt for athletes who have
+  // one (see the slantBoard option on formatMobilityLibraryForPrompt).
+  "Slant board — calves, ankles & hamstrings": [
+    {
+      name: "Slant Board Calf Raise",
+      kind: "loaded",
+      pose: "slant-calf-raise",
+      durationSec: 45,
+      cue: "Toes uphill, hands on a wall. Rise 2s, lower 3s until the heels are fully down, no bouncing",
+      regression: "lowest angle, shorter range",
+    },
+    {
+      name: "Slant Board Calf Stretch (Straight Knee)",
+      kind: "static",
+      pose: "slant-calf",
+      durationSec: 45,
+      cue: "Toes uphill, heels down, knees straight but not locked. Stand tall, squeeze the glutes, hand on a wall",
+      regression: "lower the angle or step one foot off",
+    },
+    {
+      name: "Slant Board Soleus Stretch (Bent Knee)",
+      kind: "static",
+      pose: "slant-soleus",
+      durationSec: 45,
+      cue: "Same stance: bend the knees over the toes, heels heavy, arches lifted. Feel it low in the calf",
+      regression: "lower the angle; back off if the front of the ankle pinches",
+    },
+    {
+      name: "Slant Board Hamstring Hinge",
+      kind: "loaded",
+      pose: "slant-hinge",
+      durationSec: 45,
+      cue: "Toes uphill, knees soft. Push the hips back with a flat back, pause 3s, squeeze the glutes to stand. Bodyweight only",
+      regression: "hands on a chair, smaller range",
+    },
+    {
+      name: "Slant Board Heels-Up Squat",
+      kind: "dynamic",
+      pose: "slant-squat",
+      durationSec: 50,
+      cue: "Turn around, heels uphill. Both feet, 3s down, chest tall, knees track over the toes. Pain-free depth only",
+      regression: "hold a doorframe and squat to a chair",
+    },
+  ],
   "Movement / integration": [
     {
       name: "Hip Rotations (Seated)",
@@ -299,7 +343,28 @@ const d = (
   };
 };
 
+const SLANT_GROUP = "Slant board — calves, ankles & hamstrings";
+
 export const TEMPLATES: MobilityTemplate[] = [
+  {
+    slug: "slant-board-5",
+    // Matched by wantsSlantTemplate(), which also has to rule out requests for
+    // a different length — these are only what the prompt lists.
+    aliases: ["slant board routine", "slant board stretch", "slant board 5"],
+    framing:
+      "Five minutes on the slant board: calves, ankles and hamstrings, then a squat to use the new range. Start at the lowest angle, 3–5 days a week. Stop if anything hurts.",
+    routine: {
+      title: "Slant Board 5",
+      restSec: 15,
+      stretches: [
+        d(SLANT_GROUP, "Slant Board Calf Raise"),
+        d(SLANT_GROUP, "Slant Board Calf Stretch (Straight Knee)"),
+        d(SLANT_GROUP, "Slant Board Soleus Stretch (Bent Knee)"),
+        d(SLANT_GROUP, "Slant Board Hamstring Hinge"),
+        d(SLANT_GROUP, "Slant Board Heels-Up Squat"),
+      ],
+    },
+  },
   {
     slug: "hips-and-spine",
     aliases: [
@@ -399,8 +464,11 @@ export const TEMPLATES: MobilityTemplate[] = [
 // carrying the cue and the regression, since those are the part the coach
 // cannot reconstruct on its own and the part that makes a routine feel
 // coached rather than listed.
-export function formatMobilityLibraryForPrompt(): string {
+export function formatMobilityLibraryForPrompt({
+  slantBoard = false,
+}: { slantBoard?: boolean } = {}): string {
   const groups = Object.entries(DRILLS)
+    .filter(([group]) => slantBoard || group !== SLANT_GROUP)
     .map(([group, drills]) => {
       const lines = drills
         .map((x) => {
@@ -413,7 +481,9 @@ export function formatMobilityLibraryForPrompt(): string {
     })
     .join("\n");
 
-  const templates = TEMPLATES.map(
+  const templates = TEMPLATES.filter(
+    (t) => slantBoard || t.slug !== "slant-board-5"
+  ).map(
     (t) =>
       `  - "${t.routine.title}" (athlete may call it: ${t.aliases.slice(0, 3).join(", ")}): ${t.routine.stretches.map((s) => s.name).join(" → ")}`
   ).join("\n");
@@ -425,13 +495,54 @@ ${groups}
 NAMED ROUTINES — when the athlete asks for one of these by name, emit exactly this roster in this order, at the library durations:
 ${templates}
   Mobility A and Mobility B are a weekly pair: run each once or twice a week (2–4 sessions total), pairs performed as supersets, progressing hold time by 5–10s per week before touching variation or load.
+${slantBoard ? SLANT_RULES : ""}
 `.trim();
+}
+
+const SLANT_RULES = `
+SLANT BOARD — this athlete OWNS one. Use it when they ask for it, and work 1–2 of its drills into calf, ankle, squat-depth, hamstring or general lower-body flexibility routines without being asked.
+  - ONLY prescribe the slant board drills listed above. Do not invent others. For a longer session, repeat them for a second round or add floor drills from the library; for a shorter one, cut drills.
+  - "Slant Board 5" is the default 5-minute routine: 3–5 days a week, after training or on its own. Before heavy lifting, use only the calf raise and heels-up squat.
+  - SETUP: lowest angle first, board on a non-slip surface, wall or chair in reach, shoes or grippy bare feet, step on and off slowly. Progress in this order: hold time, then angle one notch at a time, only once the current angle is comfortable for two weeks.
+  - NO single-leg decline squats, jumping, bouncing or added weight in a flexibility routine. A steep decline sharply raises the load on the kneecap tendon.
+  - STOP on sharp pain, pinching at the front of the ankle, numbness or tingling. A mild-to-moderate stretch is the target.
+  - CHECK their injury history first; this overrides any instruction to emit a named routine exactly. With a recent calf, Achilles, ankle or knee injury or surgery, heel-bone Achilles pain, nerve symptoms down the leg, or balance problems, do not prescribe the board: tell them to clear it with a physio or doctor.
+  - BE HONEST: calf stretching gives modest ankle gains over weeks, and results on incline boards are mixed. It is not a proven injury preventer. Never call it guaranteed or risk-free.
+`.trim();
+
+const SLANT_RE = /\b(slant|incline|calf)[- ]?(stretch(ing)? )?(board|wedge)s?\b/i;
+const NO_SLANT_RE =
+  /\b(no|without|don['’]?t (have|own)|do not (have|own)|sold|lost|broke) (a |an |the |my |any )?(slant|incline|calf)/i;
+
+// Does this text say the athlete has a slant board? null = doesn't mention it.
+export function slantBoardMention(text: string | null | undefined): boolean | null {
+  if (!text || !SLANT_RE.test(text)) return null;
+  // Shopping for one isn't having one.
+  if (/\b(buy|buying|worth|should i get|thinking (of|about) getting)\b/i.test(text)) return null;
+  return !NO_SLANT_RE.test(text);
+}
+
+// "Give me a slant board routine" gets the fixed five minutes. A question
+// about the board, or a request for another length, is left to the coach.
+function wantsSlantTemplate(m: string): boolean {
+  if (slantBoardMention(m) !== true) return false;
+  const mins = m.match(/(\d+)\s*-?\s*min/);
+  if (mins) return mins[1] === "5";
+  if (/\b(ten|fifteen|twenty|longer|shorter)\b/.test(m)) return false;
+  return /\b(routine|session|flow|five|give me|drills|exercises)\b/.test(m);
 }
 
 // Match a message against the named routines so the coach can be told, in the
 // prompt, that the athlete is asking for a specific one.
 export function matchTemplate(message: string): MobilityTemplate | null {
   const m = message.toLowerCase();
+  // Anything naming the board is settled here, so "slant board stretching
+  // routine" can't fall through to the hips routine's "stretching routine".
+  if (slantBoardMention(m) === true) {
+    return wantsSlantTemplate(m)
+      ? (TEMPLATES.find((t) => t.slug === "slant-board-5") ?? null)
+      : null;
+  }
   for (const t of TEMPLATES) {
     if (t.aliases.some((a) => m.includes(a))) return t;
   }

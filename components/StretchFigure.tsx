@@ -108,6 +108,7 @@ function Frame({
       <path d={spine} />
       {limb("armA")}
       {limb("legA")}
+      {frame.foot && <polyline points={pts(frame.foot)} />}
       {bar}
     </g>
   );
@@ -143,6 +144,14 @@ function Prop({ prop }: { prop: PoseProp }) {
           cx={prop.at[0]}
           cy={prop.at[1]}
           r={prop.r ?? 7}
+          className="sl-fig-prop"
+          fill="none"
+        />
+      );
+    case "wedge":
+      return (
+        <polygon
+          points={pts([prop.low, prop.high, [prop.high[0], FLOOR_Y]])}
           className="sl-fig-prop"
           fill="none"
         />

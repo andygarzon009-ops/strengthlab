@@ -26,6 +26,7 @@ import { STRETCH_POSES } from "@/lib/stretchPoses";
 import {
   formatMobilityLibraryForPrompt,
   matchTemplate,
+  slantBoardMention,
 } from "@/lib/mobilityLibrary";
 import { getFuelWeek, todayOf } from "@/lib/nutritionToday";
 import { asksAboutFood, foodHistoryContext, requestedFoodDays } from "@/lib/foodHistory";
@@ -1207,13 +1208,39 @@ Sets marked DONE are already logged and are FACT — never re-prescribe, re-orde
     // The drill catalog + named routines the coach prescribes mobility from.
     // Only carried when the message is actually about stretching — it's a big
     // block and it has no bearing on "what should I bench today".
+    const slantInMessage = slantBoardMention(message);
     const wantsMobility =
+      slantInMessage === true ||
+      /\b(\d+|five|ten|fifteen)[- ]?min(ute)?s? (routine|flow)\b/i.test(message) ||
       /\b(stretch|stretching|mobility|flexib|foam roll|rolling|prehab|warm[- ]?up|cool[- ]?down|wind[- ]?down|tight|sore|stiff|limber|loosen|split[s]?\b|hip opener|range of motion|rom)\b/i.test(
         message
       );
     const requestedTemplate = wantsMobility ? matchTemplate(message) : null;
+    // Telling the coach about the board once is enough: the newest thing they
+    // said about it wins, then their standing coaching instructions. This
+    // looks past "clear chat" on purpose; owning a board isn't conversation.
+    let hasSlantBoard = slantInMessage;
+    if (wantsMobility && hasSlantBoard === null) {
+      const mentions = await prisma.trainerMessage.findMany({
+        where: {
+          userId,
+          role: "user",
+          OR: ["slant", "incline", "calf"].map((w) => ({
+            content: { contains: w, mode: "insensitive" as const },
+          })),
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: { content: true },
+      });
+      for (const row of mentions) {
+        hasSlantBoard = slantBoardMention(row.content);
+        if (hasSlantBoard !== null) break;
+      }
+      hasSlantBoard ??= slantBoardMention(user?.coachPrompt);
+    }
     const mobilityLibraryBlock = wantsMobility
-      ? `\n${formatMobilityLibraryForPrompt()}\n`
+      ? `\n${formatMobilityLibraryForPrompt({ slantBoard: hasSlantBoard === true })}\n`
       : "";
     const templateRequestNote = requestedTemplate
       ? `\n   THE ATHLETE IS ASKING FOR "${requestedTemplate.routine.title}" BY NAME. Emit that template's roster exactly — same drills, same order, same durations, same cues — and frame it with: "${requestedTemplate.framing}" Do not substitute drills or reorder it.\n`
@@ -1450,7 +1477,7 @@ ${templateRequestNote}
    - "instructions" — optional, ≤ 200 chars: one concrete cue for the position, tempo, or where to feel it.
    - "pose" — the animated figure the live player shows while the athlete does the item, so they can SEE the position instead of only reading it. Pick the closest match from this exact list (verbatim, lowercase, hyphenated) — never invent a value:
      ${STRETCH_POSES.join(", ")}
-     Guidance: match the POSITION, not the muscle name — a hamstring drill on a roller is "foamroll-hamstring" while a standing one is "hamstring-hinge". Anything on a roller or ball uses the matching "foamroll-*"/"ball-glute" figure. Quad/hip-flexor/couch stretches are "hip-flexor-lunge". Glute/piriformis holds are "figure-4" or "pigeon". Lat, QL, and side-body work is "side-bend". Use "deep-squat" for squat holds and Cossacks, "open-book" for thoracic rotations, "hip-cars" for 90/90s and hip circles. Loaded drills: "bar-hang" for any hang, "crab-bridge" for crab press / reverse plank / lounge chair, "down-dog" for downward dog and its presses, "hamstring-hinge" for Jefferson curls and straight-leg good mornings, "butterfly" for weighted butterfly, "pigeon" for elevated pigeon hinges. If nothing is close, use the "generic-*" entry for the item's kind — it's better than a wrong figure. Omitting "pose" is allowed and falls back to name matching, but ALWAYS set it when one fits.
+     Guidance: match the POSITION, not the muscle name — a hamstring drill on a roller is "foamroll-hamstring" while a standing one is "hamstring-hinge". Anything on a roller or ball uses the matching "foamroll-*"/"ball-glute" figure. Quad/hip-flexor/couch stretches are "hip-flexor-lunge". Glute/piriformis holds are "figure-4" or "pigeon". Lat, QL, and side-body work is "side-bend". Use "deep-squat" for squat holds and Cossacks, "open-book" for thoracic rotations, "hip-cars" for 90/90s and hip circles. Loaded drills: "bar-hang" for any hang, "crab-bridge" for crab press / reverse plank / lounge chair, "down-dog" for downward dog and its presses, "hamstring-hinge" for Jefferson curls and straight-leg good mornings, "butterfly" for weighted butterfly, "pigeon" for elevated pigeon hinges. The "slant-*" figures are only for drills done on a slant board. If nothing is close, use the "generic-*" entry for the item's kind — it's better than a wrong figure. Omitting "pose" is allowed and falls back to name matching, but ALWAYS set it when one fits.
    - "restSec" — transition rest between different items so they can reposition. Integer 0–60; default 15. More (20) for big floor↔standing changes, less (10) for quick flows.
    - "title" — short, describes the focus/intent ("Post-Leg-Day Cooldown", "Pre-Squat Hip Mobility", "Cranky-Knee Prehab", "Desk Reset").
    - Valid minified JSON — double-quoted keys, no trailing commas, no comments.
