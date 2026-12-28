@@ -127,7 +127,7 @@ function normalizeRoutine(parsed: unknown): StretchRoutine | null {
     const kind = coerceKind(s.kind);
     const instructions =
       typeof s.instructions === "string"
-        ? s.instructions.trim().slice(0, 200) || undefined
+        ? s.instructions.trim().slice(0, 500) || undefined
         : undefined;
     const pose = coercePose(s.pose);
     stretches.push({ name, durationSec, side, kind, instructions, pose });

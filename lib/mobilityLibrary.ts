@@ -17,6 +17,7 @@
 
 import type { StretchKind, StretchRoutine } from "./stretchRoutine";
 import type { StretchPose } from "./stretchPoses";
+import { drillSteps } from "./drillSteps";
 
 export type MobilityDrill = {
   name: string;
@@ -339,7 +340,7 @@ const d = (
     side: over?.side === null ? undefined : (over?.side ?? found.side),
     kind: found.kind,
     pose: found.pose,
-    instructions: instructions.slice(0, 200),
+    instructions,
   };
 };
 
@@ -474,7 +475,13 @@ export function formatMobilityLibraryForPrompt({
         .map((x) => {
           const side = x.side === "both" ? ' side:"both"' : "";
           const reg = x.regression ? ` | EASIER: ${x.regression}` : "";
-          return `  - ${x.name} [${x.kind}, pose:${x.pose}, ${x.durationSec}s${side}] — ${x.cue}${reg}`;
+          const how = drillSteps(x.pose);
+          // The player shows these steps itself; the coach needs them to
+          // answer "how do I do this one?" with the same instructions.
+          const full = how
+            ? ` | FULL HOW-TO (for questions, not for "instructions"): ${how.setup} ${how.steps.join(" ")} Feel: ${how.feel} Avoid: ${how.avoid}`
+            : "";
+          return `  - ${x.name} [${x.kind}, pose:${x.pose}, ${x.durationSec}s${side}] — ${x.cue}${reg}${full}`;
         })
         .join("\n");
       return `${group}\n${lines}`;

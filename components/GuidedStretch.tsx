@@ -21,6 +21,8 @@ import {
   clearStretchProgress,
 } from "@/lib/stretchSession";
 import StretchFigure from "./StretchFigure";
+import DrillHowTo from "./DrillHowTo";
+import { drillSteps } from "@/lib/drillSteps";
 
 // --- Audio cues (mirrors components/GuidedWarmup.tsx) --------------------
 // Web Audio beeps for the countdown. The context is created lazily and
@@ -202,6 +204,8 @@ export default function GuidedStretch({
   const [mode, setMode] = useState<Mode>(() => (boot() ? "running" : "idle"));
   const [idx, setIdx] = useState(() => boot()?.idx ?? 0);
   const [paused, setPaused] = useState(() => !!boot());
+  // Which overview row has its instructions open.
+  const [openRow, setOpenRow] = useState<number | null>(null);
   // Whether the finished session has been saved to the workout log.
   const [logState, setLogState] = useState<"idle" | "saving" | "saved" | "error">(
     "idle",
@@ -466,12 +470,23 @@ export default function GuidedStretch({
           </p>
 
           <ul className="space-y-2">
-            {routine.stretches.map((s, i) => (
+            {routine.stretches.map((s, i) => {
+              const how = drillSteps(resolvePose(s.pose, s.name, s.kind));
+              const open = openRow === i;
+              const expandable = !!(how || s.instructions);
+              return (
               <li
                 key={i}
-                className="flex items-center justify-between rounded-2xl px-4 py-3"
+                className="rounded-2xl"
                 style={{ background: "var(--surface)" }}
               >
+                <button
+                  type="button"
+                  disabled={!expandable}
+                  onClick={() => setOpenRow(open ? null : i)}
+                  aria-expanded={expandable ? open : undefined}
+                  className="w-full flex items-center justify-between px-4 py-3 text-left"
+                >
                 <div className="flex items-center gap-3 min-w-0">
                   {/* A still preview of the drill, so the athlete can see what
                       they're in for before starting. It animates in the live
@@ -495,7 +510,7 @@ export default function GuidedStretch({
                           style={{ background: KIND_META[s.kind].color }}
                         />
                       )}
-                      <span className="text-[14px] font-medium truncate">{s.name}</span>
+                      <span className={`text-[14px] font-medium ${open ? "" : "truncate"}`}>{s.name}</span>
                     </div>
                     {(s.instructions || (s.kind && s.kind !== "static")) && (
                       <div
@@ -507,6 +522,14 @@ export default function GuidedStretch({
                             ? `${KIND_META[s.kind].label} · ${s.instructions}`
                             : KIND_META[s.kind].label
                           : s.instructions}
+                      </div>
+                    )}
+                    {expandable && (
+                      <div
+                        className="text-[12px] font-semibold mt-0.5"
+                        style={{ color: "var(--accent)" }}
+                      >
+                        {open ? "Hide instructions" : "How to do it"}
                       </div>
                     )}
                   </div>
@@ -521,8 +544,19 @@ export default function GuidedStretch({
                     </div>
                   )}
                 </div>
+                </button>
+                {open && (
+                  <div className="px-4 pb-4">
+                    {how ? (
+                      <DrillHowTo how={how} />
+                    ) : (
+                      <p className="text-[13px] leading-relaxed">{s.instructions}</p>
+                    )}
+                  </div>
+                )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </div>
 
@@ -683,6 +717,7 @@ export default function GuidedStretch({
   // figure. Deliberately NOT mirrored for the right-side rep: flipping would
   // move the highlighted muscle to the wrong side. The badge already says.
   const activeMedia = stretchMediaSrc(activeHold?.name);
+  const activeHow = drillSteps(activePose);
 
   const fullDur = current?.durationSec ?? 1;
   const progress = Math.min(1, Math.max(0, 1 - remaining / fullDur));
@@ -918,6 +953,15 @@ export default function GuidedStretch({
             <path d="M5 5l7 7-7 7M13 5l7 7-7 7" />
           </CtrlButton>
         </div>
+
+        {activeHow && (
+          <div
+            className="w-full max-w-md mt-6 mb-4 rounded-2xl px-4 py-4"
+            style={{ background: "var(--surface)" }}
+          >
+            <DrillHowTo how={activeHow} />
+          </div>
+        )}
       </div>
     </Shell>
   );
