@@ -62,16 +62,30 @@ function mondayOf(dateKey: string): string {
   return new Date(noon - dow * 86_400_000).toISOString().slice(0, 10);
 }
 
-/// Which slots of `slots` the sessions fill: an exact split first, else the
-/// same muscles (a "Legs" session on the Lower day). Returns the filled flags.
+/// Which slots of `slots` the sessions fill, each taking the earliest open day
+/// for its muscles. Legs and Lower are interchangeable here: a Monday leg day
+/// that got tagged Lower is still Monday's leg day, not Thursday's.
 function fillSlots(slots: string[], done: string[]): boolean[] {
   const filled = slots.map(() => false);
   for (const d of done) {
-    let i = slots.findIndex((s, j) => !filled[j] && s === d);
-    if (i < 0) i = slots.findIndex((s, j) => !filled[j] && family(s) === family(d));
+    const i = slots.findIndex((s, j) => !filled[j] && family(s) === family(d));
     if (i >= 0) filled[i] = true;
   }
   return filled;
+}
+
+/// The next open day of the split, given what's been trained this week. A day
+/// that repeats yesterday's muscles waits its turn if anything else is open.
+export function nextInSplit(
+  slots: string[],
+  done: string[],
+  yesterday: string[],
+  usable: (split: string) => boolean,
+): string | null {
+  const filled = fillSlots(slots, done);
+  const open = slots.filter((s, i) => !filled[i] && usable(s));
+  const sore = new Set(yesterday.map(family));
+  return open.find((s) => !sore.has(family(s))) ?? open[0] ?? null;
 }
 
 /// Local YYYY-MM-DD keys for Monday..Sunday of the week containing today.
@@ -266,8 +280,15 @@ export const loadTodayPlan = cache(async (userId: string): Promise<TodayPlan> =>
       // A week of it (PPL at six days a week runs it twice).
       const slots = Array.from({ length: Math.ceil(goal / template.length) }, () => template).flat();
       const thisWeek = new Set(weekKeys(tz));
-      const filled = fillSlots(slots, seq.filter((x) => thisWeek.has(x.key)).map((x) => x.split));
-      planned = slots.find((s, i) => !filled[i] && usable(s)) ?? null;
+      const yesterdayKey = new Date(Date.parse(`${todayKey}T12:00:00Z`) - 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      planned = nextInSplit(
+        slots,
+        seq.filter((x) => thisWeek.has(x.key)).map((x) => x.split),
+        seq.filter((x) => x.key === yesterdayKey).map((x) => x.split),
+        usable,
+      );
     } else {
       // Longer than a week: it rolls on from the last day trained.
       const last = seq[seq.length - 1]?.split;
