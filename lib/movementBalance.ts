@@ -74,7 +74,6 @@ type LoggedSet = { type: string; weight: number | null; reps: number | null };
 export type LoggedWorkout = {
   title: string;
   type: string;
-  isDeload: boolean;
   /// Whole local days before today; 0 = today.
   daysAgo: number;
   exercises: { name: string; sets: LoggedSet[] }[];
@@ -88,6 +87,7 @@ type Session = {
   daysAgo: number;
   /// The set that made it heavy, or null.
   heavy: string | null;
+  heavySquat: boolean;
   anterior: number;
   posterior: number;
   /// Compound work only, heavy lifts counted double: what led the session.
@@ -100,7 +100,8 @@ type Session = {
 
 /// `workouts` newest first. A session is heavy when a loaded compound had a
 /// set of 6 reps or fewer at 85%+ of that lift's best — so a light set of five
-/// isn't, and neither is anything logged as a deload.
+/// isn't. The deload tag is ignored on purpose: what was lifted
+/// decides, and a real deload is too light to pass.
 function readSessions(workouts: LoggedWorkout[]): Session[] {
   const strength = workouts.filter((w) => shapeForType(w.type) === "STRENGTH");
   const best = new Map<string, number>();
@@ -118,7 +119,7 @@ function readSessions(workouts: LoggedWorkout[]): Session[] {
     .filter((w) => w.daysAgo <= 28)
     .map((w) => {
       const out: Session = {
-        title: w.title, daysAgo: w.daysAgo, heavy: null, anterior: 0, posterior: 0,
+        title: w.title, daysAgo: w.daysAgo, heavy: null, heavySquat: false, anterior: 0, posterior: 0,
         lead: { anterior: 0, posterior: 0 }, topOf: {}, singleLeg: 0, lateral: 0, rotational: 0,
       };
       let heaviest = 0;
@@ -134,9 +135,10 @@ function readSessions(workouts: LoggedWorkout[]): Session[] {
         const label = top.weight ? `${e.name} ${top.weight}lb×${top.reps}` : `${e.name} ×${top.reps}`;
         const b = best.get(e.name.toLowerCase()) ?? 0;
         // Cable and pulldown fives don't tax the body the way a bar does.
-        const heavySet = w.isDeload || !k.compound || /\b(?:cable|pull-? ?downs?)\b/i.test(e.name)
+        const heavySet = !k.compound || /\b(?:cable|pull-? ?downs?)\b/i.test(e.name)
           ? undefined
           : sets.find((s) => (s.weight ?? 0) > 0 && s.reps! <= 6 && e1rm(s.weight!, s.reps!) >= 0.85 * b);
+        if (heavySet && k.pattern === "anterior" && isMainCompoundLift(e.name)) out.heavySquat = true;
         if (heavySet && heavySet.weight! > heaviest) {
           heaviest = heavySet.weight!;
           out.heavy = `${e.name} ${heavySet.weight}lb×${heavySet.reps}`;
@@ -161,7 +163,8 @@ function readSessions(workouts: LoggedWorkout[]): Session[] {
 
 const ago = (d: number) => (d <= 0 ? "earlier today" : d === 1 ? "yesterday" : `${d} days ago`);
 
-/// Heavy sessions in a week after which the next one changes character.
+/// Heavy sessions in a week after which the accessories turn athletic. The main
+/// lift and the split never change for it.
 export const HEAVY_CAP = 3;
 
 export type MovementBalance = {
@@ -226,14 +229,20 @@ export function movementBalance(
     calls.push("Deload week: nothing heavy. Easy single-leg, side-to-side and rotational work fits well here.");
   } else if (athletic) {
     calls.push(
-      `ATHLETIC DAY: ${heavy.length} heavy sessions are already in the last 7 days, so this one is loaded athletic work, not another heavy top set. Leave out two-legged and two-armed barbell lifts (squat, deadlift, bench, overhead press). Open legs with a loaded Single-Leg Romanian Deadlift, Cossack Romanian Deadlift, Cossack Squat or Bulgarian Split Squat; push with Single-Arm Landmine Press; pull with a single-arm row. At least three lifts must be single-leg, single-arm, side-to-side or rotational, one of them rotational. 6-10 reps a side.`,
+      `ATHLETIC MIX: ${heavy.length} heavy sessions are already in the last 7 days. Keep the split and the day's main lift heavy as planned, and make TWO of the accessory lifts loaded athletic work (single-leg, single-arm, side-to-side or rotational) in place of more of the usual, not on top of it.`,
     );
   }
+  // The squat keeps its heavy work: a posterior day may lead with a hinge, but
+  // not at the price of a week without a heavy squat for someone who squats.
+  const squatted = sessions.find((s) => s.heavySquat);
+  const squatDue = !!squatted && squatted.daysAgo >= 6;
   if (legLead) {
     calls.push(
-      athletic || isDeloadWeek
+      isDeloadWeek
         ? `If it's legs, lean ${legLead}: ${legWhy}.`
-        : `If it's legs, open with a HEAVY ${legLead.toUpperCase()} compound: ${legWhy}.`,
+        : legLead === "posterior" && squatDue
+          ? `If it's legs, the heavy squat is due (last ${squatted.daysAgo} days ago), so it stays and stays heavy, and the second compound is a hard POSTERIOR one that spares the spine (hip thrust, Single-Leg Romanian Deadlift), not a second heavy barbell hinge: ${legWhy}.`
+          : `If it's legs, open with a HEAVY ${legLead.toUpperCase()} compound: ${legWhy}.`,
     );
   }
   if (!athletic && !isDeloadWeek && gaps.length > 0) {

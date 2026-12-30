@@ -760,7 +760,6 @@ Only include zones that actually have time in them. Lead with one line of plain 
       workouts.map((w) => ({
         title: w.title,
         type: w.type,
-        isDeload: w.isDeload,
         daysAgo: todayNumber - dayNumber(new Date(w.date)),
         exercises: w.exercises.map((e) => ({ name: e.exercise.name, sets: e.sets })),
       })),
@@ -1687,16 +1686,19 @@ MOVEMENT BALANCE (counted from the log — which kind of work the recent session
 ${balance?.block ?? "No strength sessions in the last 4 weeks."}
 
 How to use movement balance:
-- It decides the KIND of session; the training block decides reps and intensity. Vary the pattern, never the effort: a posterior day after a squat day is just as heavy.
-- ANTERIOR lead = squat, front squat, leg press, Bulgarian split squat. POSTERIOR lead = deadlift, RDL, hip thrust, good morning. When the CALL names a lead, the first compound is that one and the other side is accessory work.
-- ATHLETIC DAY = hard, loaded and controlled, 6-10 reps a side at RIR 2, four to six lifts, no max top set. Choose lifts for the split they asked for, covering at least two of these:
-  * single-leg: Single-Leg Romanian Deadlift, Bulgarian Split Squat (Dumbbell), Step-Up (Dumbbell), Reverse Lunge (Dumbbell)
-  * side-to-side: Cossack Squat, Cossack Romanian Deadlift, Dumbbell Lateral Lunge, Dumbbell Curtsy Lunge
-  * rotational: Landmine Rotation, Cable Woodchop, Med Ball Rotational Throw, Pallof Press, Kettlebell Windmill
-  * upper body, one side at a time: Single-Arm Landmine Press, single-arm rows and presses, Turkish Get-Up, Suitcase Carry
-- These lifts often have no LAST line. That is no reason to skip them: load from the closest related lift, clearly under what they can do on two legs, and say it is a starting weight. Never prescribe them unloaded unless they are new to the pattern or an injury calls for it.
-- Upper body: after a heavy horizontal press or pull in the last 4 days, lead with the vertical one, and the reverse — unless the block or the athlete is built around a specific lift.
-- What the athlete asks for, and their own coaching instructions, beat the CALL. If those fix today as a heavy day or name the lifts, do that and put the missing kind of movement in one accessory slot.
+- THE GOAL is gains in every area, built in a way the athlete can keep doing for years: the big lifts keep climbing, and nothing around them (single-leg strength, hips, trunk rotation, the weaker side, the under-trained muscle) is left behind.
+- THE SPLIT IS FIXED. This never changes which day it is, renames the session or replaces it. A push day stays a push day.
+- HEAVY BENCH, SQUAT AND PULLS (rows, weighted pull-ups) STAY HEAVY on the days the split trains them, week after week, progressed per the training block. Never drop, lighten or swap one out for athletic work or variety. Only a deload, low recovery or an injury eases them.
+- ANTERIOR = squat, front squat, leg press, Bulgarian split squat. POSTERIOR = deadlift, RDL, hip thrust, good morning. The CALL says which leads on a leg day; the other side is accessory work. Vary the pattern, never the effort.
+- HEALTHY LOADING: never two all-out spine-loaded barbell lifts in one session. When a heavy squat and a posterior compound share a day, make the posterior one hard with less load on the spine (hip thrust, Single-Leg Romanian Deadlift, back extension), above all if they have a history of back tightness.
+- ATHLETIC MOVEMENTS go in accessory slots, after the main lifts: one or two in a normal week when the CALL names a gap, two when it says ATHLETIC MIX. They replace accessories so the session doesn't get longer. Loaded, controlled, 6-10 a side at RIR 2. Pick ones that fit the day's muscles:
+  * legs: Single-Leg Romanian Deadlift, Cossack Squat, Cossack Romanian Deadlift, Dumbbell Lateral Lunge, Dumbbell Curtsy Lunge
+  * push: Single-Arm Landmine Press, single-arm dumbbell press, Landmine Rotation
+  * pull: single-arm rows, Suitcase Carry, Cable Woodchop
+  * any day: Pallof Press, Kettlebell Windmill, Turkish Get-Up
+- These lifts often have no LAST line. That is no reason to skip them: load from the closest related lift, clearly under what they manage on two legs or arms, and say it is a starting weight.
+- Upper body: the main press or pull stays; the second one covers the other direction (vertical after horizontal, and the reverse).
+- What the athlete asks for, and their own coaching instructions, beat the CALL.
 - Options follow the kind of the lift they replace: a single-leg lift is offered against another single-leg or side-to-side lift.
 
 DATA-USE RULES (MANDATORY — the PRE-FLIGHT review above is how you satisfy these):
@@ -1818,7 +1820,7 @@ Then the workout-plan block.
 OPTIONS: if it is a strength session, 2 to 3 lifts in that block (the main lift included) must carry "why" plus "options" with one or two alternatives, exactly as the OPTIONS rules describe. The exercise itself is your pick; its "why" cites what the last few sessions actually show, with a real number or how long ago. Every option is EQUAL EFFORT: same working-set count, same rep targets and RIR, a load just as hard — never a lighter, easier or recovery version, and never pitched as one.
 
 LOADS: every weight and rep target in that block must come from moving the lift's "LAST" line in PER-EXERCISE PROGRESSION forward — more reps at that load, more load at those reps, or an extra set. Do not anchor to an older heavier session or to a PR; do not prescribe under the LAST line without naming the reason (deload, cut, recovery, injury, a move into a higher-rep block, their request) in a bullet.
-${balance ? `MOVEMENT: ${balance.call} The FIRST exercise in the block must match this call; a session titled posterior never opens with a squat, nor an anterior one with a hinge, and an athletic day never opens with a two-legged or two-armed barbell lift. Their request and their own coaching instructions come first. Give one bullet to it, labelled with the kind of day ("**Posterior day**", "**Athletic day**"), saying which recent session made the call.\n` : ""}${blockDirective}NEVER prescribe more reps at a load whose LAST line is marked CEILING — that set was taken to failure and the load is spent. Add a set, or drop the load and take the reps there.
+${balance ? `MOVEMENT: ${balance.call} The split and the heavy bench, squat and pull work stay exactly as planned; athletic lifts only take accessory slots. Their request and their own coaching instructions come first. Give one bullet to it, labelled "**Balance**", saying which recent session made the call.\n` : ""}${blockDirective}NEVER prescribe more reps at a load whose LAST line is marked CEILING — that set was taken to failure and the load is spent. Add a set, or drop the load and take the reps there.
 
 BANNED in a prescription reply: any multi-sentence paragraph; the strings "Here's your session", "Coaching Points", "Notes:", "Key Focus"; a closing or motivational line; listing the lifts as a rundown; restating sets, reps, loads or rest that the card already shows.]`;
     }
