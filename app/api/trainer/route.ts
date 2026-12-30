@@ -1,3 +1,4 @@
+import { movementBalance } from "@/lib/movementBalance";
 import { FACTOR_LABEL, type ReadinessFactor } from "@/lib/readiness";
 import {
   CARDIO_SET_TYPE,
@@ -748,6 +749,24 @@ Only include zones that actually have time in them. Lead with one line of plain 
     // rep stalls, frequency gap, volume drop, overtraining streak). Kept
     // as background context — the coach should weave these in when
     // relevant, not lead with them.
+    // What kind of work the last sessions were, and what that makes this one.
+    // Day counts are in the athlete's own timezone, like every other date here.
+    const dayNumber = (d: Date) =>
+      Date.parse(
+        `${new Intl.DateTimeFormat("en-CA", { timeZone: user?.timezone || "UTC" }).format(d)}T00:00:00Z`,
+      ) / 86_400_000;
+    const todayNumber = dayNumber(new Date());
+    const balance = movementBalance(
+      workouts.map((w) => ({
+        title: w.title,
+        type: w.type,
+        isDeload: w.isDeload,
+        daysAgo: todayNumber - dayNumber(new Date(w.date)),
+        exercises: w.exercises.map((e) => ({ name: e.exercise.name, sets: e.sets })),
+      })),
+      !!blockState?.isDeloadWeek,
+    );
+
     const weakSpotsBlock = formatWeakSpotsForPrompt(
       computeWeakSpots(workouts, user)
     );
@@ -1310,6 +1329,7 @@ Before you recommend, prescribe, or modify ANY workout, silently review the live
 2. RECENT SESSIONS + PER-EXERCISE PROGRESSION — for EVERY lift you are about to prescribe, find its "LAST" line and prescribe forward from it. That number, not a generic percentage, not a made-up 1RM, not an old PR, is the anchor. If a lift you want to program has no LAST line, either swap it for one that does or tell the athlete you're calibrating it fresh. Do this lift by lift; a session where even one load was pulled out of the air is a failed prescription.
 3. PER-SET HEART RATE — where the recent sets carry hr annotations, read them before setting today's load, rest, and set count. They are the only record of how hard a set actually was, as opposed to what was lifted.
 4. WEAK SPOTS + CURRENT TRAINING PHASE — cross-check the plan against both before emitting it.
+5. MOVEMENT BALANCE — read its CALL before choosing the first lift. Do not hand back the same shape as the last session.
 Never prescribe or edit a workout "blind." If you're about to hand over numbers without having looked at the data above, stop and look first. Keep the review silent — surface only the one or two data points that actually shaped the call, not a recap of everything you read.
 
 CORE COACHING BEHAVIOR:
@@ -1663,6 +1683,22 @@ How to use weak spots:
 - When the athlete's plan contradicts a flag (e.g. they want another push day and chest is the only muscle hit 3× this week while back is at 0), surface the conflict in one sentence and offer the better alternative. Don't silently follow a request that fights the data.
 - "No weak spots flagged this week" means the athlete is on track — say so when relevant, don't fabricate concerns.
 
+MOVEMENT BALANCE (counted from the log — which kind of work the recent sessions were):
+${balance?.block ?? "No strength sessions in the last 4 weeks."}
+
+How to use movement balance:
+- It decides the KIND of session; the training block decides reps and intensity. Vary the pattern, never the effort: a posterior day after a squat day is just as heavy.
+- ANTERIOR lead = squat, front squat, leg press, Bulgarian split squat. POSTERIOR lead = deadlift, RDL, hip thrust, good morning. When the CALL names a lead, the first compound is that one and the other side is accessory work.
+- ATHLETIC DAY = hard, loaded and controlled, 6-10 reps a side at RIR 2, four to six lifts, no max top set. Choose lifts for the split they asked for, covering at least two of these:
+  * single-leg: Single-Leg Romanian Deadlift, Bulgarian Split Squat (Dumbbell), Step-Up (Dumbbell), Reverse Lunge (Dumbbell)
+  * side-to-side: Cossack Squat, Cossack Romanian Deadlift, Dumbbell Lateral Lunge, Dumbbell Curtsy Lunge
+  * rotational: Landmine Rotation, Cable Woodchop, Med Ball Rotational Throw, Pallof Press, Kettlebell Windmill
+  * upper body, one side at a time: Single-Arm Landmine Press, single-arm rows and presses, Turkish Get-Up, Suitcase Carry
+- These lifts often have no LAST line. That is no reason to skip them: load from the closest related lift, clearly under what they can do on two legs, and say it is a starting weight. Never prescribe them unloaded unless they are new to the pattern or an injury calls for it.
+- Upper body: after a heavy horizontal press or pull in the last 4 days, lead with the vertical one, and the reverse — unless the block or the athlete is built around a specific lift.
+- What the athlete asks for, and their own coaching instructions, beat the CALL. If those fix today as a heavy day or name the lifts, do that and put the missing kind of movement in one accessory slot.
+- Options follow the kind of the lift they replace: a single-leg lift is offered against another single-leg or side-to-side lift.
+
 DATA-USE RULES (MANDATORY — the PRE-FLIGHT review above is how you satisfy these):
 - Workout-plan blocks earlier in this conversation are PRESCRIPTIONS — what you told them to do. What they actually did is ONLY in RECENT SESSIONS / PER-EXERCISE PROGRESSION. When reviewing or citing a session, never carry a lift, set, load or rep over from a prescription; if they skipped a prescribed lift or missed reps, the log is the truth.
 - "HR recovery −N bpm/60s" on a session is how far heart rate fell a minute into rest after hard sets (median of the clean rests; bigger = better recovered/conditioned). Compare it only across sessions of the same workout (same lifts, deload vs deload). Wrist HR is noisy while lifting: treat gaps under ~5 bpm as noise. A clearly slower recovery than their usual for that workout — especially with poor sleep or a low recovery score — is a fatigue signal worth acting on (lighter next session, longer rests); a rising trend over weeks is improving conditioning. Don't bring it up unless it's clearly off or they ask about recovery/conditioning.
@@ -1782,7 +1818,7 @@ Then the workout-plan block.
 OPTIONS: if it is a strength session, 2 to 3 lifts in that block (the main lift included) must carry "why" plus "options" with one or two alternatives, exactly as the OPTIONS rules describe. The exercise itself is your pick; its "why" cites what the last few sessions actually show, with a real number or how long ago. Every option is EQUAL EFFORT: same working-set count, same rep targets and RIR, a load just as hard — never a lighter, easier or recovery version, and never pitched as one.
 
 LOADS: every weight and rep target in that block must come from moving the lift's "LAST" line in PER-EXERCISE PROGRESSION forward — more reps at that load, more load at those reps, or an extra set. Do not anchor to an older heavier session or to a PR; do not prescribe under the LAST line without naming the reason (deload, cut, recovery, injury, a move into a higher-rep block, their request) in a bullet.
-${blockDirective}NEVER prescribe more reps at a load whose LAST line is marked CEILING — that set was taken to failure and the load is spent. Add a set, or drop the load and take the reps there.
+${balance ? `MOVEMENT: ${balance.call} The FIRST exercise in the block must match this call; a session titled posterior never opens with a squat, nor an anterior one with a hinge, and an athletic day never opens with a two-legged or two-armed barbell lift. Their request and their own coaching instructions come first. Give one bullet to it, labelled with the kind of day ("**Posterior day**", "**Athletic day**"), saying which recent session made the call.\n` : ""}${blockDirective}NEVER prescribe more reps at a load whose LAST line is marked CEILING — that set was taken to failure and the load is spent. Add a set, or drop the load and take the reps there.
 
 BANNED in a prescription reply: any multi-sentence paragraph; the strings "Here's your session", "Coaching Points", "Notes:", "Key Focus"; a closing or motivational line; listing the lifts as a rundown; restating sets, reps, loads or rest that the card already shows.]`;
     }
