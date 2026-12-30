@@ -389,11 +389,6 @@ export default function GuidedStretch({
     void logSession();
   }, [mode, logSession]);
 
-  // Reading the steps scrolls the page down; the next screen starts at the top.
-  useEffect(() => {
-    if (mode === "running") window.scrollTo({ top: 0 });
-  }, [mode, idx]);
-
   function start() {
     ensureAudio(); // unlock audio within the Start gesture
     void acquireWakeLock();
@@ -435,21 +430,6 @@ export default function GuidedStretch({
     // Skip the current step immediately (no cue — the athlete chose it).
     goTo(idx + 1);
     if (paused) setPaused(false);
-  }
-
-  function addTime() {
-    if (paused) {
-      const rem = (pausedRemainingRef.current ?? remaining * 1000) + 15_000;
-      pausedRemainingRef.current = rem;
-      const t = Date.now();
-      setNow(t);
-      setEndsAt(t + rem);
-      saveProgress(rem, idx, true);
-    } else if (endsAt !== null) {
-      setEndsAt(endsAt + 15_000);
-      saveProgress(Math.max(0, endsAt + 15_000 - Date.now()), idx, false);
-    }
-    lastBeepRef.current = null;
   }
 
   function prev() {
@@ -740,9 +720,6 @@ export default function GuidedStretch({
   const activeHow = activeHold
     ? drillSteps(routine.stretches[activeHold.stretchIndex])
     : null;
-  // The lead-in to a new drill is for reading: the steps take the screen and
-  // the ring shrinks into a bar that stays put while they scroll.
-  const teaching = current?.kind === "rest" && !!current.teach && !!activeHow;
 
   const fullDur = current?.durationSec ?? 1;
   const progress = Math.min(1, Math.max(0, 1 - remaining / fullDur));
@@ -800,110 +777,6 @@ export default function GuidedStretch({
         </div>
       </div>
 
-      {teaching && activeHow && activePose ? (
-        <div className="flex-1 px-5">
-          <div
-            className="sticky z-10 -mx-5 px-5 py-2.5 flex items-center gap-3"
-            style={{ top: "env(safe-area-inset-top, 0px)", background: "var(--bg)" }}
-          >
-            <div className="flex-1 min-w-0">
-              <div className="text-[34px] font-bold tabular-nums leading-none">
-                {formatTime(remaining)}
-              </div>
-              <div className="text-[11px] mt-1" style={{ color: "var(--fg-dim)" }}>
-                {paused ? "paused" : "until it starts"}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={addTime}
-              className="h-11 px-3.5 rounded-full text-[13px] font-semibold active:scale-95 transition-transform"
-              style={{ background: "var(--surface)", color: "var(--fg)" }}
-              aria-label="Add 15 seconds"
-            >
-              +15s
-            </button>
-            <button
-              type="button"
-              onClick={togglePause}
-              className="w-11 h-11 rounded-full flex items-center justify-center active:scale-95 transition-transform"
-              style={{ background: "var(--surface)", color: "var(--fg)" }}
-              aria-label={paused ? "Resume" : "Pause"}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-                {paused ? (
-                  <path d="M8 5v14l11-7z" />
-                ) : (
-                  <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
-                )}
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={skip}
-              className="h-11 px-4 rounded-full text-[13px] font-bold active:scale-95 transition-transform"
-              style={{ background: "var(--accent)", color: "#0a0a0a" }}
-            >
-              I’m ready
-            </button>
-          </div>
-
-          <div className="flex items-center gap-4 mt-3 mb-4">
-            <span
-              className="w-28 h-28 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center"
-              style={{ background: activeMedia ? "#fff" : "var(--surface)" }}
-            >
-              {activeMedia ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={activeMedia} alt="" className="w-full h-full object-cover" />
-              ) : (
-                <StretchFigure
-                  pose={activePose}
-                  size={104}
-                  color={badgeMeta?.color ?? accent}
-                  animate={!paused}
-                />
-              )}
-            </span>
-            <div className="min-w-0">
-              <p
-                className="text-[11px] font-bold tracking-[0.14em] uppercase mb-1"
-                style={{ color: accent }}
-              >
-                {idx === 0 ? "First up" : "Up next"}
-              </p>
-              <h1 className="text-[22px] font-bold leading-tight">
-                {current?.kind === "rest" ? current.nextName : ""}
-              </h1>
-              <p className="text-[12px] mt-1" style={{ color: "var(--fg-dim)" }}>
-                {[
-                  badgeMeta?.label,
-                  activeHold && formatTime(activeHold.durationSec),
-                  badgeSide &&
-                    SIDE_LABEL[badgeSide].toLowerCase() +
-                      (routine.stretches[current?.stretchIndex ?? 0]?.side === "both" ? " first" : ""),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-2xl px-4 py-4 mb-4" style={{ background: "var(--surface)" }}>
-            <DrillHowTo how={activeHow} />
-          </div>
-          {idx > 0 && (
-            <button
-              type="button"
-              onClick={prev}
-              className="text-[13px] font-medium py-2 mb-4"
-              style={{ color: "var(--fg-dim)" }}
-            >
-              Back to the last stretch
-            </button>
-          )}
-        </div>
-      ) : (
       <div className="flex-1 flex flex-col items-center justify-center px-6 text-center">
         {current?.kind === "rest" && (
           <span
@@ -1092,7 +965,6 @@ export default function GuidedStretch({
           </div>
         )}
       </div>
-      )}
     </Shell>
   );
 }

@@ -12,7 +12,7 @@
 // items (hamstring stretch, quad foam roll) get done left then right with a
 // quick switch in between.
 
-import { drillSteps, normalizeSteps, type DrillSteps } from "./drillSteps";
+import { normalizeSteps, type DrillSteps } from "./drillSteps";
 import { DRILLS } from "./mobilityLibrary";
 import { coercePose, type StretchPose } from "./stretchPoses";
 
@@ -58,9 +58,6 @@ export type StretchRoutine = {
 export const DEFAULT_REST_SEC = 15;
 export const SWITCH_SEC = 7;
 export const GET_READY_SEC = 10;
-// The lead-in to a drill that has step-by-step instructions: long enough to
-// read them and get into position. The player's "I'm ready" cuts it short.
-export const READ_SEC = 30;
 
 const VALID_SIDES = new Set<StretchSide>(["both", "left", "right"]);
 const VALID_KINDS = new Set<StretchKind>([
@@ -313,30 +310,22 @@ export type StretchStep =
       nextName: string;
       nextSide?: "left" | "right" | null;
       variant: "getReady" | "transition" | "switch";
-      // First time this drill comes up and it has a guide: show the steps.
-      teach?: boolean;
       stretchIndex: number; // the stretch this rest leads into
     };
 
 export function buildStretchSteps(routine: StretchRoutine): StretchStep[] {
   const rest = routine.restSec ?? DEFAULT_REST_SEC;
   const steps: StretchStep[] = [];
-  const taught = new Set<string>();
 
   routine.stretches.forEach((s, i) => {
     const perSide = s.side === "both";
-    // A second round of the same drill gets the normal rest.
-    const key = s.name.toLowerCase();
-    const teach = !taught.has(key) && drillSteps(s) !== null;
-    taught.add(key);
     // Lead-in rest before this stretch: get-ready for the very first, a normal
     // transition otherwise. A zero rest still gets a get-ready lead-in so the
     // athlete isn't thrown straight into the first hold cold.
     if (i === 0) {
       steps.push({
         kind: "rest",
-        durationSec: teach ? READ_SEC : GET_READY_SEC,
-        teach,
+        durationSec: GET_READY_SEC,
         nextName: s.name,
         nextSide: perSide
           ? "left"
@@ -346,11 +335,10 @@ export function buildStretchSteps(routine: StretchRoutine): StretchStep[] {
         variant: "getReady",
         stretchIndex: i,
       });
-    } else if (rest > 0 || teach) {
+    } else if (rest > 0) {
       steps.push({
         kind: "rest",
-        durationSec: teach ? Math.max(rest, READ_SEC) : rest,
-        teach,
+        durationSec: rest,
         nextName: s.name,
         nextSide: perSide
           ? "left"

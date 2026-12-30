@@ -43,7 +43,7 @@ export const DRILLS: Record<string, MobilityDrill[]> = {
     {
       name: "Seated Piriformis Stretch",
       kind: "static",
-      pose: "figure-4",
+      pose: "seated-twist",
       durationSec: 60,
       side: "both",
       cue: "Hook the elbow under the knee, pull it toward the opposite armpit, drive the down-hip into the floor and lift the ribcage — don't round forward",
@@ -52,7 +52,7 @@ export const DRILLS: Record<string, MobilityDrill[]> = {
     {
       name: "90/90 Hip Switch",
       kind: "dynamic",
-      pose: "hip-cars",
+      pose: "ninety-ninety",
       durationSec: 45,
       cue: "Rock the hip up off the floor, fold over the front shin, then switch sides — reach the arms forward and relax into each side",
       regression: "use the hands to guide you through the switch, or sit on a block",
@@ -336,7 +336,7 @@ export const DRILLS: Record<string, MobilityDrill[]> = {
     {
       name: "Hip Rotations (Seated)",
       kind: "dynamic",
-      pose: "hip-cars",
+      pose: "ninety-ninety",
       durationSec: 40,
       side: "both",
       cue: "Rotate the whole leg in and out while keeping the pelvis still — the movement should come from the hip socket, not from swinging the hips",
@@ -344,7 +344,7 @@ export const DRILLS: Record<string, MobilityDrill[]> = {
     {
       name: "Windshield Wipers",
       kind: "dynamic",
-      pose: "hip-cars",
+      pose: "ninety-ninety",
       durationSec: 40,
       cue: "Now let the hips move — drop both knees side to side, one hip into internal rotation and one into external, tapping the floor if you can",
     },
@@ -406,7 +406,7 @@ export const TEMPLATES: MobilityTemplate[] = [
     slug: "hip-flexor-strength",
     aliases: ["hip flexor strength", "hip flexor routine", "hip flexor strengthening", "strengthen my hip flexors"],
     framing:
-      "Hip flexors, strengthened first and then stretched while they're working. About 9 minutes. Do it every 2 to 3 days, away from the hour before heavy squats.",
+      "Hip flexors, strengthened first and then stretched while they're working. About 7 minutes. Do it every 2 to 3 days, away from the hour before heavy squats.",
     routine: {
       title: "Hip Flexor Strength",
       restSec: 15,
@@ -425,7 +425,7 @@ export const TEMPLATES: MobilityTemplate[] = [
     // a different length — these are only what the prompt lists.
     aliases: ["slant board routine", "slant board stretch", "slant board 5"],
     framing:
-      "Five drills on the slant board, about 6 minutes with time to read each one: calves, ankles and hamstrings, then a squat to use the new range. Start at the lowest angle, 3–5 days a week. Stop if anything hurts.",
+      "Five minutes on the slant board: calves, ankles and hamstrings, then a squat to use the new range. Start at the lowest angle, 3–5 days a week. Stop if anything hurts.",
     routine: {
       title: "Slant Board 5",
       restSec: 15,
@@ -474,7 +474,7 @@ export const TEMPLATES: MobilityTemplate[] = [
       "full body stretching routine",
     ],
     framing:
-      "The daily practice — every major range in about 15 to 20 minutes, no equipment beyond a wall. Do it daily if you like; 3–4×/week is the floor.",
+      "The daily practice — every major range in about 15 minutes, no equipment beyond a wall. Do it daily if you like; 3–4×/week is the floor.",
     routine: {
       title: "Daily Practice",
       restSec: 12,
@@ -586,7 +586,7 @@ ${slantBoard ? SLANT_RULES : ""}
 const SLANT_RULES = `
 SLANT BOARD — this athlete OWNS one. Use it when they ask for it, and work 1–2 of its drills into calf, ankle, squat-depth, hamstring or general lower-body flexibility routines without being asked.
   - ONLY prescribe the slant board drills listed above. Do not invent others. For a longer session, repeat them for a second round or add floor drills from the library; for a shorter one, cut drills.
-  - "Slant Board 5" is the default short routine (five drills, about 6 minutes): 3–5 days a week, after training or on its own. Before heavy lifting, use only the calf raise and heels-up squat.
+  - "Slant Board 5" is the default 5-minute routine: 3–5 days a week, after training or on its own. Before heavy lifting, use only the calf raise and heels-up squat.
   - SETUP: lowest angle first, board on a non-slip surface, wall or chair in reach, shoes or grippy bare feet, step on and off slowly. Progress in this order: hold time, then angle one notch at a time, only once the current angle is comfortable for two weeks.
   - NO single-leg decline squats, jumping, bouncing or added weight in a flexibility routine. A steep decline sharply raises the load on the kneecap tendon.
   - STOP on sharp pain, pinching at the front of the ankle, numbness or tingling. A mild-to-moderate stretch is the target.

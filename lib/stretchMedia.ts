@@ -71,12 +71,12 @@ const CLIPS: Clip[] = [
     file: "figure-4",
     subject: /figure.?4|figure.?four|piriformis|glute/,
     position: /seated|sitting|floor|chair/,
-    not: /supine|lying|standing|roller|foam|bridge|kneel|ball/,
+    not: /piriformis|supine|lying|standing|roller|foam|bridge|kneel|ball/,
   },
   {
     file: "hip-flexor-lunge",
     subject: /hip flexor|couch stretch|psoas|kneeling lunge/,
-    not: /roller|foam|ball|standing/,
+    not: /roller|foam|ball|standing|march|raise|lift/,
   },
   { file: "glute-bridge", subject: /glute bridge|hip bridge/, not: /single|march|barbell|band/ },
 
@@ -108,9 +108,9 @@ const CLIPS: Clip[] = [
   { file: "pigeon", subject: /pigeon/ },
   { file: "butterfly", subject: /butterfly|bound angle|soles together/ },
   { file: "arm-circles", subject: /arm circle|shoulder circle/ },
-  { file: "hip-cars", subject: /hip circle|hip car|90.?90/ },
+  { file: "hip-cars", subject: /hip circle|hip car/, not: /90.?90|seated/ },
   { file: "worlds-greatest", subject: /world.?s? greatest/ },
-  { file: "deep-squat", subject: /deep squat|squat hold|malasana|garland|third.?world squat/ },
+  { file: "deep-squat", subject: /deep squat|squat hold|malasana|garland|third.?world squat/, not: /split/ },
   { file: "shoulder-pass-through", subject: /pass.?through|dislocate/ },
 
   // --- soft tissue: the roller word is mandatory, then the target ---
