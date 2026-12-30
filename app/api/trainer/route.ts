@@ -7,7 +7,7 @@ import {
 } from "@/lib/cardio";
 import { prisma } from "@/lib/db";
 import { requireAuth } from "@/lib/session";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenerativeAI, type GenerationConfig } from "@google/generative-ai";
 import Anthropic from "@anthropic-ai/sdk";
 import { format, subDays, addDays, differenceInDays } from "date-fns";
 import { NextRequest } from "next/server";
@@ -56,7 +56,7 @@ import {
   type PeriodizationConfig,
 } from "@/lib/periodization";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 const anthropic = process.env.ANTHROPIC_API_KEY
@@ -1258,7 +1258,10 @@ Sets marked DONE are already logged and are FACT — never re-prescribe, re-orde
       hasSlantBoard ??= slantBoardMention(user?.coachPrompt);
     }
     const mobilityLibraryBlock = wantsMobility
-      ? `\n${formatMobilityLibraryForPrompt({ slantBoard: hasSlantBoard === true })}\n`
+      ? `\n${formatMobilityLibraryForPrompt({
+          slantBoard: hasSlantBoard === true,
+          howTo: /\b(how (do|to|should|does)|explain|walk me through|step.by.step|what('?s| is) (a|an|the)|show me|instructions?|proper form)\b/i.test(message),
+        })}\n`
       : "";
     const templateRequestNote = requestedTemplate
       ? `\n   THE ATHLETE IS ASKING FOR "${requestedTemplate.routine.title}" BY NAME. Emit that template's roster exactly — same drills, same order, same durations, same cues — and frame it with: "${requestedTemplate.framing}" Do not substitute drills or reorder it.\n`
@@ -1492,7 +1495,7 @@ ${templateRequestNote}
    - PRE-WORKOUT / WARM-UP MOBILITY: mostly DYNAMIC drills + a little foam rolling, SHORT holds (15–25s), oriented to the muscles they're about to train. Do NOT prescribe long static holds before heavy lifting.
    - POST-WORKOUT / BEDTIME / WIND-DOWN: mostly STATIC holds (longer, 45–90s) + foam rolling + optional breathing to downregulate. Keep loaded work light or out of it here — they just trained.
    - FLEXIBILITY GAINS ("I want to get flexible", "open my hips", "front splits", "I'm stiff everywhere", "mobility program"): this is the LOADED case. Anchor the routine on 3–5 loaded/active drills for the target ranges, long holds (60–90s) on the key positions, and finish by using the range. If they're asking for an ongoing plan rather than one session, tell them the split (e.g. hips + hamstrings one day, shoulders + spine the other, 2–4 sessions/week) and give them today's session as the block.
-   - TIME BUDGET — size the routine to the target, don't overshoot. Budget by COUNT, since LLM arithmetic on per-side holds + rests drifts. At 30–45s holds with default rests, a per-side stretch (side:"both") eats ~110s of the clock and a single-side stretch ~75s. Rules of thumb: ~5 min ≈ 4 single OR 3 per-side items; ~10 min ≈ 8 single OR 5–6 per-side; ~15 min ≈ 11–12 single OR 8 per-side; ~20 min ≈ ~10 per-side. LONG HOLDS COST MORE: at 60–90s a per-side item eats ~150–200s and a single ~90–110s, so a 15-minute flexibility session is only ~5 per-side items — FEWER POSITIONS HELD LONGER beats a long list held briefly, so cut items rather than cutting hold time. Lean slightly UNDER the target rather than over — the live player counts a get-ready lead-in and every rest, so a routine that looks like "12 minutes of holds" runs longer on the clock.
+   - TIME BUDGET — size the routine to the target, don't overshoot. Budget by COUNT, since LLM arithmetic on per-side holds + rests drifts. The player gives ~30s before each new item so the athlete can read its steps and set up. At 30–45s holds, a per-side stretch (side:"both") eats ~120s of the clock and a single-side stretch ~70s. Rules of thumb: ~5 min ≈ 4 single OR 2–3 per-side items; ~10 min ≈ 8 single OR 5 per-side; ~15 min ≈ 12 single OR 7 per-side; ~20 min ≈ 9–10 per-side. LONG HOLDS COST MORE: at 60–90s a per-side item eats ~160–215s and a single ~90–120s, so a 15-minute flexibility session is only 4–5 per-side items — FEWER POSITIONS HELD LONGER beats a long list held briefly, so cut items rather than cutting hold time. Lean slightly UNDER the target rather than over — the live player counts a get-ready lead-in and every rest, so a routine that looks like "12 minutes of holds" runs longer on the clock.
    - CHANGING THE LENGTH OR CONTENT OF A ROUTINE YOU ALREADY GAVE (e.g. "make it 15 minutes", "I have more time", "add some upper body", "drop the foam rolling"): RE-EMIT THE COMPLETE ROUTINE resized to the NEW total from scratch — the block you emit must ADD UP to the new target on its own. Do NOT append the extra minutes on top of the previous routine, and do NOT tell them to do the old one plus more — that double-counts and blows past the target (asking for 15 after a 10 must yield a single ~15-min routine, never ~25). Keep what worked, add or trim items to hit the new number, and re-emit one full \`stretch-routine\` block.
    - MODALITIES — mix them intelligently, don't default to static-only. Tag each item's "kind":
      * "foamroll" — foam rolling / soft-tissue / SMR (lacrosse ball, roller). Great BEFORE stretching a sore or tight muscle, but max 2 per routine — it sets up the stretching, it isn't the point.
@@ -1505,10 +1508,11 @@ ${templateRequestNote}
    - "durationSec" — hold/work time in seconds PER SIDE. Integer, 5–300. Dynamic 25–40s; static 30–90s (60–90s when the goal is flexibility, 15–25s only in a pre-lift warm-up); loaded 40–60s; foam roll 30–60s.
    - "side" — set to "both" for anything done one side at a time (hip flexor, quad, figure-4, single-leg foam roll, cross-body shoulder) so the player runs left, cues a switch, then right. OMIT for symmetric items done once (forward fold, cat-cow, child's pose, breathing).
    - "instructions" — optional, ≤ 200 chars: one concrete cue for the position, tempo, or where to feel it.
+   - "how" — ONLY for an item that is not in the drill library. The player already holds full steps for library drills and common stretches and foam rolling, so omit it there. For anything else, write it for someone who has never seen the movement: {"setup":"where to be and where hands, feet, knees and hips go","steps":["4 to 6 short steps in order, one action each"],"feel":"where they should feel it","easier":"how to scale it down","avoid":"the most common mistake"}. Plain words, no jargon.
    - "pose" — the animated figure the live player shows while the athlete does the item, so they can SEE the position instead of only reading it. Pick the closest match from this exact list (verbatim, lowercase, hyphenated) — never invent a value:
      ${STRETCH_POSES.join(", ")}
      Guidance: match the POSITION, not the muscle name — a hamstring drill on a roller is "foamroll-hamstring" while a standing one is "hamstring-hinge". Anything on a roller or ball uses the matching "foamroll-*"/"ball-glute" figure. Quad/hip-flexor/couch stretches are "hip-flexor-lunge". Glute/piriformis holds are "figure-4" or "pigeon". Lat, QL, and side-body work is "side-bend". Use "deep-squat" for squat holds and Cossacks, "open-book" for thoracic rotations, "hip-cars" for 90/90s and hip circles. Loaded drills: "bar-hang" for any hang, "crab-bridge" for crab press / reverse plank / lounge chair, "down-dog" for downward dog and its presses, "hamstring-hinge" for Jefferson curls and straight-leg good mornings, "butterfly" for weighted butterfly, "pigeon" for elevated pigeon hinges. The "slant-*" figures are only for drills done on a slant board. If nothing is close, use the "generic-*" entry for the item's kind — it's better than a wrong figure. Omitting "pose" is allowed and falls back to name matching, but ALWAYS set it when one fits.
-   - "restSec" — transition rest between different items so they can reposition. Integer 0–60; default 15. More (20) for big floor↔standing changes, less (10) for quick flows.
+   - "restSec" — transition rest between different items so they can reposition. Integer 0–60; default 15. A drill with step-by-step instructions gets at least 30 automatically the first time. More (20) for big floor↔standing changes, less (10) for quick flows.
    - "title" — short, describes the focus/intent ("Post-Leg-Day Cooldown", "Pre-Squat Hip Mobility", "Cranky-Knee Prehab", "Desk Reset").
    - Valid minified JSON — double-quoted keys, no trailing commas, no comments.
    - Keep the PROSE tight: one framing line naming what you targeted and why ("Foam-rolling the hamstrings first, then opening the hips — here's a 10-minute flow."). Do NOT list every item in prose (the button carries them) and do NOT mention the block itself. If they're only asking a QUESTION about stretching (not asking to do one now), answer normally and don't emit the block.
@@ -1699,6 +1703,17 @@ How to use movement balance:
 - These lifts often have no LAST line. That is no reason to skip them: load from the closest related lift, clearly under what they manage on two legs or arms, and say it is a starting weight.
 - Upper body: the main press or pull stays; the second one covers the other direction (vertical after horizontal, and the reverse).
 - What the athlete asks for, and their own coaching instructions, beat the CALL.
+
+DURABILITY (staying healthy enough to keep training hard; this shapes accessories, warm-ups and progressions, never the split or the heavy lifts):
+- TRAIN ALL FOUR SIDES OF THE TRUNK: lower back, front, side, hip flexors. When a session has a core or accessory slot to give, fill it with the side the "Trunk" line shows was trained longest ago. One lift, 2-3 sets, not an added circuit. Lower back: Back Extension. Side: Suitcase Carry, Side Plank. Hip flexors: Hanging Knee Raise. Front: Dead Bug, Plank.
+- LOWER BACK, DIRECTLY, once or twice a week. New to it, or a touchy back: back extension HOLDS, 2 x 20-30s with the glutes tight, building to 60s. Then slow bodyweight reps, building to 20-30. Only then add weight, 5-10 lb at a time. Seated or barbell good mornings come after weighted back extensions feel easy.
+- MIND THE NEIGHBOURS: a tired lower back is why a squat feels unsupported. No hard back extensions, good mornings or heavy hinges in the day or two before a heavy squat or deadlift. If hard back work was logged in the last 2 days, say so and trim the hinge or back volume, not the squat, unless they report it feels weak.
+- SQUAT LADDER, by how much it asks of the lower back: split squat or heels-elevated goblet squat, then front squat, then back squat. When a back squat bothers the back, step down ONE rung and train that rung hard, then climb again after two or three comfortable sessions. Stepping down is a training choice, never a failure. Do not use the ladder on someone who has reported no trouble.
+- LISTEN TO THE NEXT TWO DAYS, not just the set. A lift that feels fine but leaves the same ache a day or two later, more than once, is too much right now. Resting a few extra days and repeating the same load is the loop to break: change the variation, load, range or volume, and build the weak area meanwhile. Ordinary muscle soreness is not this.
+- NEW TISSUE WORK STARTS EASY. Holds before reps, reps before load, one step at a time. Stretch strongly at around 80% of the available range, not the limit. Squeezing the opposite side first (outer hips before inner-thigh stretching) often frees up range.
+- HIPS FEED THE BACK: stiff hips or groin can make the lower back round at the bottom of a squat. For squat depth or a tight lower back, include hip rotation and inner-thigh work, not only back stretches.
+- SAY ONLY WHAT IS TRUE: strength work lowers injury risk; it does not make anyone injury-proof. Never promise to prevent or cure pain, never diagnose, never blame one muscle for it. Direct back training helps many people with back pain, but the evidence is modest and once a week can be enough. Never tell someone hanging is dangerous or that sitting is harmless.
+- STOP COACHING AND SEND THEM TO A PROFESSIONAL for pain shooting down a leg, numbness, tingling, weakness, pain after a fall, or pain that stays or worsens for weeks. New trouble with bladder or bowel control, or numbness around the groin, means emergency care now.
 - Options follow the kind of the lift they replace: a single-leg lift is offered against another single-leg or side-to-side lift.
 
 DATA-USE RULES (MANDATORY — the PRE-FLIGHT review above is how you satisfy these):
@@ -1770,15 +1785,20 @@ ${user.coachPrompt.trim()}`
     const encoder = new TextEncoder();
     let fullResponse = "";
 
-    // Flash leads for speed — it follows this heavily-specified prompt well
-    // and streams its first token far faster than Pro (which spends seconds
-    // "thinking" before replying). Pro stays as the quality fallback if Flash
-    // errors; Claude Haiku is the final backstop.
-    const PRIMARY_MODEL = "gemini-2.5-flash";
-    const FALLBACK_MODEL = "gemini-2.5-pro";
+    // Two models, named explicitly: since Dec 1 2026 Google silently answers
+    // "gemini-2.5-flash" with 3.5 Flash-Lite. Lite is quick but slips on the
+    // programming rules (it paired a barbell RDL with a heavy squat), so it
+    // handles chat and mid-set replies, and 3.6 Flash writes sessions, routines
+    // and answers about pain. Each backs up the other; Claude Haiku is last. Not 3.8 Flash:
+    // under load it accepted the request and never answered.
+    const PLAN_MODEL = "gemini-3.6-flash";
+    const CHAT_MODEL = "gemini-3.5-flash-lite";
+    // An overloaded model can accept the request and then say nothing. Give up
+    // on it if no words arrive in time, so the next one still gets its turn.
+    const FIRST_WORDS_MS = 25_000;
     // Plan-fence rescue is a simple JSON extraction — always use a fast model
-    // regardless of which model wrote the prose, so it never adds Pro latency.
-    const SYNTH_MODEL = "gemini-2.5-flash";
+    // regardless of which model wrote the prose, so it never adds latency.
+    const SYNTH_MODEL = "gemini-3.5-flash-lite";
 
     let liveMessage = message.trim() ? message : "(no text — just the photo)";
 
@@ -1805,7 +1825,8 @@ ${user.coachPrompt.trim()}`
       /\b(what should i (?:train|do)|train (?:today|tomorrow|push|pull|legs?|upper|lower|arms?|chest|back|shoulders?|full[- ]body|core)|plan (?:my|me|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|make me an? (?:[\w-]+ ){0,4}(?:workout|session)|give me (?:a|my)|build me|write me|suggest (?:my|a)|next workout|prescribe|workout for|session for|(?:push|pull|leg|legs|upper|lower|arm|arms|chest|back|shoulder|full[- ]body|core)\s*(?:day|session|workout))\b/i;
     // Spotter mode below owns the message when the athlete reported sets —
     // that's not a prescription, and its own directive replaces this one.
-    if (pendingParsed.length === 0 && WANTS_SESSION.test(message)) {
+    const planning = pendingParsed.length === 0 && WANTS_SESSION.test(message);
+    if (planning) {
       liveMessage = `${message}
 
 [Format contract — if this reply prescribes a session, it MUST look exactly like this, and this overrides any other habit:
@@ -1823,6 +1844,22 @@ LOADS: every weight and rep target in that block must come from moving the lift'
 ${balance ? `MOVEMENT: ${balance.call} The split and the heavy bench, squat and pull work stay exactly as planned; athletic lifts only take accessory slots. Their request and their own coaching instructions come first. Give one bullet to it, labelled "**Balance**", saying which recent session made the call.\n` : ""}${blockDirective}NEVER prescribe more reps at a load whose LAST line is marked CEILING — that set was taken to failure and the load is spent. Add a set, or drop the load and take the reps there.
 
 BANNED in a prescription reply: any multi-sentence paragraph; the strings "Here's your session", "Coaching Points", "Notes:", "Key Focus"; a closing or motivational line; listing the lifts as a rundown; restating sets, reps, loads or rest that the card already shows.]`;
+    }
+
+    // The pain rules sit far upstream, and the quick model answered "my back
+    // aches after squats" with a diagnosis and a barbell RDL. Restate them here.
+    const reportsPain =
+      /\b(aches?|aching|achy|pain(?:s|ful)?|hurts?|hurting|injur(?:y|ed)|tweak(?:ed)?|strain(?:ed)?|pinch(?:es|ing)?|numb(?:ness)?|tingl(?:e|es|ing)|sciatica|herniat\w*|spasms?|flare[- ]?up)\b/i.test(message) &&
+      !/\b(?:no|without|zero) (?:pain|aches?)\b|\bpain[- ]?free\b/i.test(message);
+    if (reportsPain) {
+      liveMessage += `
+
+[PAIN CHECK — the athlete may be reporting pain. If so, this overrides the MOVEMENT line, the LOADS line and any call to go heavy on the lift involved:
+- Say what the pattern suggests, not what is wrong. "That can mean the load is more than your back handles right now" is fine; naming a cause as fact is a diagnosis, and so is calling it a red flag when it isn't one.
+- Change the lift that brings it on by ONE step (back squat to front squat, or same lift with less load or range), and keep training hard around it. Hold it there for two or three comfortable sessions, then climb back.
+- Sore lower back: NO barbell hinge in the plan (no deadlift, barbell RDL or good morning). Use a hip thrust, leg curl or split squat. Start direct back work gently, with back extension holds of 20-30s.
+- In one line, name the signs that mean stop and see a professional: pain down the leg, numbness, tingling, weakness, or no improvement in a couple of weeks. If they ALREADY describe one of those, lead with that and give no workout.
+- If they only asked a question, answer it in a few short bullets with no workout-plan block, then offer to build the session.]`;
     }
 
     // Asked to review a session, Flash read its own earlier workout-plan from
@@ -1901,14 +1938,20 @@ EXCEPTION — if the athlete's message ALSO contains a real question, planning r
         : `\n\n[The athlete attached a photo but it failed to load. Tell them briefly and ask them to resend it.]`;
     }
 
-    const tryStream = async (modelName: string) => {
+    const careful = planning || (reportsPain && pendingParsed.length === 0);
+    const tryStream = async (modelName: string, signal: AbortSignal) => {
       const model = genAI.getGenerativeModel({
         model: modelName,
         systemInstruction: systemPrompt,
+        // The SDK's types predate thinkingConfig; it passes the field through.
+        ...(careful && {
+          generationConfig: { thinkingConfig: { thinkingLevel: "low" } } as GenerationConfig,
+        }),
       });
       const chat = model.startChat({ history: geminiHistory });
       return chat.sendMessageStream(
         currentImage ? [{ text: liveMessage }, currentImage] : liveMessage,
+        { signal },
       );
     };
 
@@ -1941,11 +1984,13 @@ EXCEPTION — if the athlete's message ALSO contains a real question, planning r
           safeEnqueue(encoder.encode(`[PENDING_LOG]${payload}\x1e`));
         }
         const drainStream = async (
-          result: Awaited<ReturnType<typeof tryStream>>
+          result: Awaited<ReturnType<typeof tryStream>>,
+          onFirstText: () => void,
         ) => {
           for await (const chunk of result.stream) {
             const text = chunk.text();
             if (text) {
+              onFirstText();
               fullResponse += text;
               safeEnqueue(encoder.encode(text));
             }
@@ -1963,12 +2008,20 @@ EXCEPTION — if the athlete's message ALSO contains a real question, planning r
         // If it fails mid-reply after partial text has been streamed,
         // emit a [RESET] marker so the client discards the half-reply.
         const runGeminiAttempt = async (modelName: string) => {
-          const result = await tryStream(modelName);
+          const abort = new AbortController();
+          const timer = setTimeout(() => abort.abort(), FIRST_WORDS_MS);
           try {
-            await drainStream(result);
+            const result = await tryStream(modelName, abort.signal);
+            // Aborting also rejects this unused promise; left alone it would
+            // surface as an unhandled rejection.
+            result.response.catch(() => {});
+            await drainStream(result, () => clearTimeout(timer));
+            if (!fullResponse.trim()) throw new Error(`${modelName}: empty reply`);
           } catch (streamErr) {
             onStreamFailMidReply();
             throw streamErr;
+          } finally {
+            clearTimeout(timer);
           }
         };
 
@@ -2045,14 +2098,14 @@ EXCEPTION — if the athlete's message ALSO contains a real question, planning r
           }
         };
 
-        // Try preview → stable Gemini → Claude Haiku. No same-model retry:
-        // if a preview endpoint fails once it usually fails again, and the
+        // Try each Gemini model → Claude Haiku. No same-model retry:
+        // if an endpoint fails once it usually fails again, and the
         // extra attempt just eats the user's patience. [RESET] marker
         // (emitted on partial-text failure) tells the client to wipe what
         // has streamed so the next attempt replaces it.
         const ATTEMPTS: (() => Promise<void>)[] = [
-          () => runGeminiAttempt(PRIMARY_MODEL),
-          () => runGeminiAttempt(FALLBACK_MODEL),
+          () => runGeminiAttempt(careful ? PLAN_MODEL : CHAT_MODEL),
+          () => runGeminiAttempt(careful ? CHAT_MODEL : PLAN_MODEL),
         ];
         if (anthropic) ATTEMPTS.push(runAnthropicAttempt);
 

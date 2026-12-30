@@ -1,10 +1,10 @@
-// Full how-to for drills where a one-line cue isn't enough to do it right.
+// Full how-to for a drill, where a one-line cue isn't enough to do it right.
 //
-// Keyed on the resolved pose rather than the name: the coach rewords names
-// freely, and each slant-board pose is used by exactly one drill. Drills with
-// no entry here just show their cue in full.
+// The slant-board drills live here, keyed on pose: each of those poses is used
+// by exactly one drill. Everything else is matched by name in drillGuides.ts.
 
-import type { StretchPose } from "./stretchPoses";
+import { guideByName } from "./drillGuides";
+import { resolvePose, type StretchPose } from "./stretchPoses";
 
 export type DrillSteps = {
   setup: string;
@@ -86,6 +86,39 @@ const STEPS: Partial<Record<StretchPose, DrillSteps>> = {
   },
 };
 
-export function drillSteps(pose: StretchPose | null | undefined): DrillSteps | null {
-  return (pose && STEPS[pose]) || null;
+// Our own guide first, then the steps the coach wrote for a drill outside the
+// library. Null means the one-line cue is all there is.
+export function drillSteps(drill: {
+  name: string;
+  pose?: StretchPose | null;
+  kind?: string | null;
+  how?: DrillSteps | null;
+}): DrillSteps | null {
+  return (
+    guideByName(drill.name) ??
+    STEPS[resolvePose(drill.pose, drill.name, drill.kind)] ??
+    drill.how ??
+    null
+  );
+}
+
+// Coach-written steps, or null unless they're complete enough to follow.
+export function normalizeSteps(raw: unknown): DrillSteps | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const text = (v: unknown, max: number) =>
+    typeof v === "string" ? v.trim().slice(0, max) : "";
+  const steps = (Array.isArray(o.steps) ? o.steps : [])
+    .map((s) => text(s, 240).replace(/^\d+[.)]\s*/, ""))
+    .filter(Boolean)
+    .slice(0, 8);
+  const setup = text(o.setup, 400);
+  if (!setup || steps.length < 2) return null;
+  return {
+    setup,
+    steps,
+    feel: text(o.feel, 240),
+    easier: text(o.easier, 240),
+    avoid: text(o.avoid, 240),
+  };
 }

@@ -58,6 +58,24 @@ export const DRILLS: Record<string, MobilityDrill[]> = {
       regression: "use the hands to guide you through the switch, or sit on a block",
     },
     {
+      name: "Outer Hip Drop Set",
+      kind: "loaded",
+      pose: "ninety-ninety",
+      durationSec: 90,
+      side: "both",
+      cue: "90/90 position, the BACK leg works, 30s each: lift the foot with the knee down, then knee and foot together, then kick the leg out straight and hold it up",
+      regression: "lie down onto the front-side elbow, or work 5s on and 5s off",
+    },
+    {
+      name: "Inner Hip Drop Set",
+      kind: "loaded",
+      pose: "ninety-ninety",
+      durationSec: 90,
+      side: "both",
+      cue: "90/90 with a block under the back knee, 30s each: lift the foot, then foot and knee together, then lie on that side and lift the bottom leg",
+      regression: "lean onto the elbow and bend the bottom leg for the last part",
+    },
+    {
       name: "90/90 Hip IR Isometrics",
       kind: "loaded",
       pose: "ninety-ninety",
@@ -111,6 +129,15 @@ export const DRILLS: Record<string, MobilityDrill[]> = {
       side: "both",
       cue: "Back toes flat, press the back hip down and forward as the front knee travels away — the two thighs pull in opposite directions. Squeeze the glute, rotate gently toward the front leg",
       regression: "stay in a normal half-kneeling lunge with a cushion under the knee",
+    },
+    {
+      name: "Split Squat Hold",
+      kind: "loaded",
+      pose: "hip-flexor-lunge",
+      durationSec: 45,
+      side: "both",
+      cue: "Front foot on a low step, back leg long and straight. Squeeze the back glute and glide the hips forward and down, chest tall",
+      regression: "higher step, less depth, one hand on a wall",
     },
     {
       name: "Yoga Quad Stretch",
@@ -353,7 +380,7 @@ export const TEMPLATES: MobilityTemplate[] = [
     // a different length — these are only what the prompt lists.
     aliases: ["slant board routine", "slant board stretch", "slant board 5"],
     framing:
-      "Five minutes on the slant board: calves, ankles and hamstrings, then a squat to use the new range. Start at the lowest angle, 3–5 days a week. Stop if anything hurts.",
+      "Five drills on the slant board, about 6 minutes with time to read each one: calves, ankles and hamstrings, then a squat to use the new range. Start at the lowest angle, 3–5 days a week. Stop if anything hurts.",
     routine: {
       title: "Slant Board 5",
       restSec: 15,
@@ -402,7 +429,7 @@ export const TEMPLATES: MobilityTemplate[] = [
       "full body stretching routine",
     ],
     framing:
-      "The daily practice — every major range in about 15 minutes, no equipment beyond a wall. Do it daily if you like; 3–4×/week is the floor.",
+      "The daily practice — every major range in about 15 to 20 minutes, no equipment beyond a wall. Do it daily if you like; 3–4×/week is the floor.",
     routine: {
       title: "Daily Practice",
       restSec: 12,
@@ -467,7 +494,12 @@ export const TEMPLATES: MobilityTemplate[] = [
 // coached rather than listed.
 export function formatMobilityLibraryForPrompt({
   slantBoard = false,
-}: { slantBoard?: boolean } = {}): string {
+  howTo = false,
+}: {
+  slantBoard?: boolean;
+  /// The athlete is asking how a drill is done: include the full steps.
+  howTo?: boolean;
+} = {}): string {
   const groups = Object.entries(DRILLS)
     .filter(([group]) => slantBoard || group !== SLANT_GROUP)
     .map(([group, drills]) => {
@@ -475,7 +507,7 @@ export function formatMobilityLibraryForPrompt({
         .map((x) => {
           const side = x.side === "both" ? ' side:"both"' : "";
           const reg = x.regression ? ` | EASIER: ${x.regression}` : "";
-          const how = drillSteps(x.pose);
+          const how = howTo ? drillSteps(x) : null;
           // The player shows these steps itself; the coach needs them to
           // answer "how do I do this one?" with the same instructions.
           const full = how
@@ -509,7 +541,7 @@ ${slantBoard ? SLANT_RULES : ""}
 const SLANT_RULES = `
 SLANT BOARD — this athlete OWNS one. Use it when they ask for it, and work 1–2 of its drills into calf, ankle, squat-depth, hamstring or general lower-body flexibility routines without being asked.
   - ONLY prescribe the slant board drills listed above. Do not invent others. For a longer session, repeat them for a second round or add floor drills from the library; for a shorter one, cut drills.
-  - "Slant Board 5" is the default 5-minute routine: 3–5 days a week, after training or on its own. Before heavy lifting, use only the calf raise and heels-up squat.
+  - "Slant Board 5" is the default short routine (five drills, about 6 minutes): 3–5 days a week, after training or on its own. Before heavy lifting, use only the calf raise and heels-up squat.
   - SETUP: lowest angle first, board on a non-slip surface, wall or chair in reach, shoes or grippy bare feet, step on and off slowly. Progress in this order: hold time, then angle one notch at a time, only once the current angle is comfortable for two weeks.
   - NO single-leg decline squats, jumping, bouncing or added weight in a flexibility routine. A steep decline sharply raises the load on the kneecap tendon.
   - STOP on sharp pain, pinching at the front of the ankle, numbness or tingling. A mild-to-moderate stretch is the target.

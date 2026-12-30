@@ -70,6 +70,20 @@ export function movementKind(rawName: string): MovementKind {
   return { pattern, compound: compound || isMainCompoundLift(rawName), singleLeg, lateral, rotational };
 }
 
+/// The four sides of the trunk. The lower back is its own entry because heavy
+/// squats and pulls brace it without training it through a range.
+export type TrunkSide = "lower back" | "front" | "side" | "hip flexors";
+
+export function trunkSide(rawName: string): TrunkSide | null {
+  const n = rawName.toLowerCase().replace(/[‐-―-]/g, " ").replace(/\s+/g, " ");
+  if (/\btricep|\bstretch\b|\bfoam\b/.test(n)) return null;
+  if (/\bback extensions?\b|\bhyper ?extensions?\b|\breverse hypers?\b|\bbird dog\b/.test(n)) return "lower back";
+  if (/\bsuitcase\b|\bside (?:plank|bend)s?\b|\boblique\b|\bcopenhagen plank\b/.test(n)) return "side";
+  if (/\b(?:leg|knee) raises?\b|\bleg raise machine\b|\bpsoas\b|\bhip flex(?:ion|or)s?\b|\breverse squats?\b|\bv ups?\b/.test(n)) return "hip flexors";
+  if (/\bplanks?\b|\bcrunch(?:es)?\b|\bsit ?ups?\b|\bdead ?bugs?\b|\bab wheel\b|\brollouts?\b|\bhollow\b/.test(n)) return "front";
+  return null;
+}
+
 type LoggedSet = { type: string; weight: number | null; reps: number | null };
 export type LoggedWorkout = {
   title: string;
@@ -224,6 +238,18 @@ export function movementBalance(
 
   const upper = sessions.find((s) => s.daysAgo <= 4 && s.heavy && (s.topOf["press-horizontal"] || s.topOf["press-vertical"] || s.topOf["pull-horizontal"] || s.topOf["pull-vertical"]));
 
+  // Any session type counts: core work is often logged on its own day.
+  const trunk = (["lower back", "front", "side", "hip flexors"] as const).map((side) => {
+    const hit = workouts.find(
+      (w) =>
+        w.daysAgo <= 28 &&
+        w.exercises.some(
+          (e) => trunkSide(e.name) === side && e.sets.some((s) => HARD.has(s.type)),
+        ),
+    );
+    return { side, last: hit ? hit.daysAgo : null };
+  });
+
   const calls: string[] = [];
   if (isDeloadWeek) {
     calls.push("Deload week: nothing heavy. Easy single-leg, side-to-side and rotational work fits well here.");
@@ -252,6 +278,18 @@ export function movementBalance(
         .join(", ")}.`,
     );
   }
+  // The core slot goes to a side that has been left alone, with a lift to use.
+  const stale = trunk
+    .filter((t) => t.last === null || t.last >= 10)
+    .map((t) => ({
+      "lower back": "lower back (Back Extension)",
+      front: "front (Dead Bug)",
+      side: "side (Suitcase Carry)",
+      "hip flexors": "hip flexors (Hanging Knee Raise)",
+    })[t.side]);
+  if (stale.length > 0) {
+    calls.push(`If the session has a core slot, it goes to the ${stale.slice(0, 2).join(" or the ")}, untrained for 10+ days.`);
+  }
   if (calls.length === 0) calls.push("Well balanced lately: nothing to correct.");
 
   const line = (s: Session) =>
@@ -262,6 +300,7 @@ export function movementBalance(
     ...(upper
       ? [`Last heavy upper session (${ago(upper.daysAgo)}): ${Object.entries(upper.topOf).filter(([k]) => /press|pull/.test(k)).map(([k, v]) => `${k.replace("-", " ")}: ${v}`).join("; ")}`]
       : []),
+    `Trunk, last trained directly: ${trunk.map((t) => `${t.side} ${t.last === null ? "not in the last 4 weeks" : ago(t.last)}`).join(", ")}`,
     `CALL: ${calls.join(" ")}`,
   ].join("\n");
 

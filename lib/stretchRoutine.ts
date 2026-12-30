@@ -12,6 +12,7 @@
 // items (hamstring stretch, quad foam roll) get done left then right with a
 // quick switch in between.
 
+import { drillSteps, normalizeSteps, type DrillSteps } from "./drillSteps";
 import { coercePose, type StretchPose } from "./stretchPoses";
 
 export type StretchSide = "both" | "left" | "right";
@@ -38,6 +39,8 @@ export type Stretch = {
   // resolvePose() falls back to the drill's name and then its modality, so a
   // routine without any poses still animates.
   pose?: StretchPose | null;
+  // The coach's own step-by-step, for a drill our guides don't cover.
+  how?: DrillSteps | null;
 };
 
 export type StretchRoutine = {
@@ -54,6 +57,9 @@ export type StretchRoutine = {
 export const DEFAULT_REST_SEC = 15;
 export const SWITCH_SEC = 7;
 export const GET_READY_SEC = 10;
+// The lead-in to a drill that has step-by-step instructions: long enough to
+// read them and get into position. The player's "I'm ready" cuts it short.
+export const READ_SEC = 30;
 
 const VALID_SIDES = new Set<StretchSide>(["both", "left", "right"]);
 const VALID_KINDS = new Set<StretchKind>([
@@ -130,7 +136,7 @@ function normalizeRoutine(parsed: unknown): StretchRoutine | null {
         ? s.instructions.trim().slice(0, 500) || undefined
         : undefined;
     const pose = coercePose(s.pose);
-    stretches.push({ name, durationSec, side, kind, instructions, pose });
+    stretches.push({ name, durationSec, side, kind, instructions, pose, how: normalizeSteps(s.how) });
   }
   if (stretches.length === 0) return null;
 
@@ -252,22 +258,30 @@ export type StretchStep =
       nextName: string;
       nextSide?: "left" | "right" | null;
       variant: "getReady" | "transition" | "switch";
+      // First time this drill comes up and it has a guide: show the steps.
+      teach?: boolean;
       stretchIndex: number; // the stretch this rest leads into
     };
 
 export function buildStretchSteps(routine: StretchRoutine): StretchStep[] {
   const rest = routine.restSec ?? DEFAULT_REST_SEC;
   const steps: StretchStep[] = [];
+  const taught = new Set<string>();
 
   routine.stretches.forEach((s, i) => {
     const perSide = s.side === "both";
+    // A second round of the same drill gets the normal rest.
+    const key = s.name.toLowerCase();
+    const teach = !taught.has(key) && drillSteps(s) !== null;
+    taught.add(key);
     // Lead-in rest before this stretch: get-ready for the very first, a normal
     // transition otherwise. A zero rest still gets a get-ready lead-in so the
     // athlete isn't thrown straight into the first hold cold.
     if (i === 0) {
       steps.push({
         kind: "rest",
-        durationSec: GET_READY_SEC,
+        durationSec: teach ? READ_SEC : GET_READY_SEC,
+        teach,
         nextName: s.name,
         nextSide: perSide
           ? "left"
@@ -277,10 +291,11 @@ export function buildStretchSteps(routine: StretchRoutine): StretchStep[] {
         variant: "getReady",
         stretchIndex: i,
       });
-    } else if (rest > 0) {
+    } else if (rest > 0 || teach) {
       steps.push({
         kind: "rest",
-        durationSec: rest,
+        durationSec: teach ? Math.max(rest, READ_SEC) : rest,
+        teach,
         nextName: s.name,
         nextSide: perSide
           ? "left"

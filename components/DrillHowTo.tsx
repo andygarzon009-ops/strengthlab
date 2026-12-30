@@ -2,11 +2,12 @@ import type { DrillSteps } from "@/lib/drillSteps";
 
 // Numbered how-to for one drill: the overview's expanded row and the live player.
 export default function DrillHowTo({ how }: { how: DrillSteps }) {
-  const notes: [string, string][] = [
+  // Coach-written steps may leave some of these out.
+  const notes = [
     ["Feel it", how.feel],
     ["Easier", how.easier],
     ["Avoid", how.avoid],
-  ];
+  ].filter(([, text]) => text);
   return (
     <div className="text-left text-[13px] leading-relaxed" style={{ color: "var(--fg)" }}>
       <p>
