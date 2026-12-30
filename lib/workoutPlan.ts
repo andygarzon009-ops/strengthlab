@@ -146,6 +146,11 @@ function mergeKey(name: string): string {
 const cleanWhy = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : undefined;
 
+// An option is equal work, so a reason that sells it as the soft choice is
+// wrong. The card shows its sets without one instead.
+const SOFT_PITCH =
+  /\b(?:easier|lighter|safer|safely|gentler|friendl(?:y|ier)|lower[- ]back|fatigued?|tired|sore|tight)\b/i;
+
 // Alternatives with real sets to do. Capped at two in normalizePlan, once
 // anything already in the session is out.
 function normalizeOptions(raw: unknown, pick: string): WorkoutPlanOption[] {
@@ -160,7 +165,8 @@ function normalizeOptions(raw: unknown, pick: string): WorkoutPlanOption[] {
     );
     if (sets.length === 0) continue;
     seen.add(mergeKey(name));
-    const why = cleanWhy(o.why);
+    const reason = cleanWhy(o.why);
+    const why = reason && !SOFT_PITCH.test(reason) ? reason : undefined;
     out.push({
       name,
       ...(typeof o.restSeconds === "number" ? { restSeconds: o.restSeconds } : {}),
@@ -169,6 +175,16 @@ function normalizeOptions(raw: unknown, pick: string): WorkoutPlanOption[] {
     });
   }
   return out;
+}
+
+// An option is equal work, so it never has fewer working sets than the lift
+// it replaces: a short one repeats its last set until the counts match.
+function matchSets(o: WorkoutPlanOption, pick: WorkoutPlanSet[]): WorkoutPlanOption {
+  const working = (sets: WorkoutPlanSet[]) => sets.filter((s) => s.type !== "WARMUP");
+  const last = working(o.sets).at(-1);
+  const short = working(pick).length - working(o.sets).length;
+  if (!last || short <= 0) return o;
+  return { ...o, sets: [...o.sets, ...Array.from({ length: short }, () => ({ ...last }))] };
 }
 
 /// The session as the athlete will do it: each lift swapped for the option
@@ -236,7 +252,7 @@ function normalizePlan(parsed: WorkoutPlan | null): WorkoutPlan | null {
       continue;
     }
 
-    const options = normalizeOptions(ex.options, name);
+    const options = normalizeOptions(ex.options, name).map((o) => matchSets(o, sets));
     const why = options.length > 0 ? cleanWhy(ex.why) : undefined;
     exercises.push({
       name,
