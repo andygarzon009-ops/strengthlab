@@ -146,7 +146,8 @@ function mergeKey(name: string): string {
 const cleanWhy = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : undefined;
 
-// At most two alternatives per lift, each with real sets to do.
+// Alternatives with real sets to do. Capped at two in normalizePlan, once
+// anything already in the session is out.
 function normalizeOptions(raw: unknown, pick: string): WorkoutPlanOption[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set([mergeKey(pick)]);
@@ -166,7 +167,6 @@ function normalizeOptions(raw: unknown, pick: string): WorkoutPlanOption[] {
       sets,
       ...(why ? { why } : {}),
     });
-    if (out.length === 2) break;
   }
   return out;
 }
@@ -247,11 +247,17 @@ function normalizePlan(parsed: WorkoutPlan | null): WorkoutPlan | null {
     });
   }
   if (exercises.length === 0) return null;
-  // An option that's already in the session would put the same lift in twice.
+  // An option that's already in the session, or offered on an earlier lift,
+  // could put the same lift in twice.
   const inSession = new Set(exercises.map((e) => mergeKey(e.name)));
   for (const ex of exercises) {
     if (!ex.options) continue;
-    ex.options = ex.options.filter((o) => !inSession.has(mergeKey(o.name)));
+    ex.options = ex.options.filter((o) => {
+      const k = mergeKey(o.name);
+      if (inSession.has(k)) return false;
+      return true;
+    }).slice(0, 2);
+    for (const o of ex.options) inSession.add(mergeKey(o.name));
     if (ex.options.length === 0) {
       delete ex.options;
       delete ex.why;

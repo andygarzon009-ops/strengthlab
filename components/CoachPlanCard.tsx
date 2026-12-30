@@ -175,7 +175,9 @@ export default function CoachPlanCard({
   picks?: Record<number, number>;
   onPick?: (exercise: number, option: number) => void;
 }) {
-  const plan = applyPicks(source, picks);
+  // Shown as is when there's nothing to choose: applyPicks re-checks the
+  // barbell ramp, which a mid-session adjustment must never have added.
+  const plan = onPick ? applyPicks(source, picks) : source;
   const totalSets = plan.exercises.reduce((n, e) => n + (e.sets?.length ?? 0), 0);
   const exerciseCount = plan.exercises.length;
 

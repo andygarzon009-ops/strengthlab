@@ -300,6 +300,12 @@ export default function AITrainer() {
 
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
+  // Which options the athlete tapped, by plan content. Not by message id: a
+  // reply gets a new id when the chat re-syncs from the server, and closing
+  // the coach unmounts the card. Either would quietly undo the choice.
+  const [planPicks, setPlanPicks] = useState<
+    Record<string, Record<number, number>>
+  >({});
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const pendingAskRef = useRef<string | null>(null);
@@ -1263,6 +1269,14 @@ export default function AITrainer() {
                     {m.plan && (
                       <PlanReply
                         plan={m.plan}
+                        picks={planPicks[JSON.stringify(m.plan)] ?? NO_PICKS}
+                        onPick={(ex, option) => {
+                          const k = JSON.stringify(m.plan);
+                          setPlanPicks((all) => ({
+                            ...all,
+                            [k]: { ...all[k], [ex]: option },
+                          }));
+                        }}
                         busy={loading}
                         onNavigate={() => {
                           setOpen(false);
@@ -1738,28 +1752,29 @@ function ApplyAdjustButton({
   );
 }
 
+const NO_PICKS: Record<number, number> = {};
+
 /// A prescribed session: the card, the button that starts it, and cues — all
 /// three following whichever options the athlete has tapped.
 function PlanReply({
   plan,
+  picks,
+  onPick,
   busy,
   onNavigate,
   onCues,
 }: {
   plan: WorkoutPlan;
+  picks: Record<number, number>;
+  onPick: (exercise: number, option: number) => void;
   busy: boolean;
   onNavigate: () => void;
   onCues: (message: string) => void;
 }) {
-  const [picks, setPicks] = useState<Record<number, number>>({});
   const chosen = applyPicks(plan, picks);
   return (
     <>
-      <CoachPlanCard
-        plan={plan}
-        picks={picks}
-        onPick={(ex, option) => setPicks((p) => ({ ...p, [ex]: option }))}
-      />
+      <CoachPlanCard plan={plan} picks={picks} onPick={onPick} />
       <LogPlanButton plan={chosen} onNavigate={onNavigate} />
       <button
         type="button"

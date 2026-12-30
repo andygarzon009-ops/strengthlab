@@ -1396,7 +1396,7 @@ Use a "### Exercise Name" heading per lift, then 3–4 bold-labeled bullets unde
    - If the athlete is asking for analysis, advice, or a non-prescription question, do NOT emit the block — only emit it when you're actually prescribing a session for them to do.
    - MODIFYING AN EXISTING PLAN: when the athlete asks to change a workout you already prescribed — "swap squats for leg press", "replace the bench with incline", "drop the curls", "remove the last exercise", "add a calf raise", "make it 4 sets", "bump the bench to 235", "reorder so deadlifts come first" — you MUST re-emit the COMPLETE updated workout-plan block: every exercise that remains, with the requested change applied, in the new order, NOT just the changed exercise and NOT a prose-only description. Carry over the untouched exercises exactly as they were (same names, sets, reps, weights, restSeconds). Keep the prose to a one-line confirmation of what changed ("Swapped in leg press — here's the updated session.") — an edit does NOT get the title-and-bullets briefing format, just the one line, because the athlete already read that briefing when you first prescribed the session. Apply the same plan-block rules above (full warm-up ramp on the main lift, one exercise object per lift, one set object per working set, integer reps, valid restSeconds). This re-renders the "Do this workout" button with the new plan, so the athlete can freely shape the session by chatting.
 
-   OPTIONS (REQUIRED on every prescribed session — the athlete taps the version they want on the card):
+   OPTIONS (REQUIRED on every prescribed STRENGTH session, never on runs, cardio, mobility or stretching — the athlete taps the version they want on the card):
    - Give 2 to 3 lifts in the session a choice: the main lift, plus the one or two others where a swap is genuinely useful. Every other lift stays as is, with no options.
    - The exercise itself is YOUR RECOMMENDATION. Add "why" to it, and "options": one or two alternatives, each a full prescription with its own "why". Shape:
      {"name":"Bulgarian Split Squat (Dumbbell)","restSeconds":120,"why":"<reason>","sets":[...],"options":[{"name":"Smith Machine Bulgarian Split Squat","restSeconds":120,"why":"<reason>","sets":[...]}]}
@@ -1763,7 +1763,7 @@ ${user.coachPrompt.trim()}`
       : "";
 
     const WANTS_SESSION =
-      /\b(what should i (?:train|do)|train (?:today|tomorrow|push|pull|legs?|upper|lower|arms?|chest|back|shoulders?|full[- ]body|core)|plan (?:my|me|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|make me (?:a|an)|give me (?:a|my)|build me|write me|suggest (?:my|a)|next workout|prescribe|workout for|session for|(?:push|pull|leg|legs|upper|lower|arm|arms|chest|back|shoulder|full[- ]body|core)\s*(?:day|session|workout))\b/i;
+      /\b(what should i (?:train|do)|train (?:today|tomorrow|push|pull|legs?|upper|lower|arms?|chest|back|shoulders?|full[- ]body|core)|plan (?:my|me|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|make me an? (?:[\w-]+ ){0,4}(?:workout|session)|give me (?:a|my)|build me|write me|suggest (?:my|a)|next workout|prescribe|workout for|session for|(?:push|pull|leg|legs|upper|lower|arm|arms|chest|back|shoulder|full[- ]body|core)\s*(?:day|session|workout))\b/i;
     // Spotter mode below owns the message when the athlete reported sets —
     // that's not a prescription, and its own directive replaces this one.
     if (pendingParsed.length === 0 && WANTS_SESSION.test(message)) {
@@ -1778,7 +1778,7 @@ ${user.coachPrompt.trim()}`
 
 Then the workout-plan block.
 
-OPTIONS: in that block, 2 to 3 lifts (the main lift included) must carry "why" plus "options" with one or two alternatives, exactly as the OPTIONS rules describe. The exercise itself is your pick; its "why" cites what the last few sessions actually show, with a real number or how long ago.
+OPTIONS: if it is a strength session, 2 to 3 lifts in that block (the main lift included) must carry "why" plus "options" with one or two alternatives, exactly as the OPTIONS rules describe. The exercise itself is your pick; its "why" cites what the last few sessions actually show, with a real number or how long ago.
 
 LOADS: every weight and rep target in that block must come from moving the lift's "LAST" line in PER-EXERCISE PROGRESSION forward — more reps at that load, more load at those reps, or an extra set. Do not anchor to an older heavier session or to a PR; do not prescribe under the LAST line without naming the reason (deload, cut, recovery, injury, a move into a higher-rep block, their request) in a bullet.
 ${blockDirective}NEVER prescribe more reps at a load whose LAST line is marked CEILING — that set was taken to failure and the load is spent. Add a set, or drop the load and take the reps there.
