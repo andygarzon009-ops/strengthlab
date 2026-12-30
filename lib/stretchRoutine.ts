@@ -141,7 +141,7 @@ function normalizeRoutine(parsed: unknown): StretchRoutine | null {
   if (stretches.length === 0) return null;
 
   const restSec =
-    typeof o.restSec === "number" && o.restSec >= 0
+    typeof o.restSec === "number" && o.restSec >= 0 // NaN falls to the default
       ? Math.min(60, Math.round(o.restSec))
       : DEFAULT_REST_SEC;
   const title =
@@ -186,7 +186,48 @@ export function tryParseRoutine(jsonRaw: string): StretchRoutine | null {
       // try next candidate
     }
   }
-  return null;
+  return salvageRoutine(cleaned);
+}
+
+// One brace too many or too few (easy to do inside a nested "how") used to
+// cost the athlete the whole routine and its button. Read the items one at a
+// time instead, closing each one properly, and drop only what can't be read.
+function salvageRoutine(json: string): StretchRoutine | null {
+  const start = json.search(/"stretches"\s*:\s*\[/);
+  if (start === -1) return null;
+  const items: unknown[] = [];
+  for (const part of json.slice(start).split(/(?=\{\s*"name"\s*:)/).slice(1)) {
+    const body = part.replace(/[\s,\]}]+$/, "");
+    // Closers were trimmed off the end, so put back whatever is still open.
+    const open: string[] = [];
+    let inString = false;
+    for (let i = 0; i < body.length; i++) {
+      const c = body[i];
+      if (inString) {
+        if (c === "\\") i++;
+        else if (c === '"') inString = false;
+      } else if (c === '"') inString = true;
+      else if (c === "{") open.push("}");
+      else if (c === "[") open.push("]");
+      else if (c === "}" || c === "]") open.pop();
+    }
+    try {
+      items.push(JSON.parse(body + (inString ? '"' : "") + open.reverse().join("")));
+    } catch {
+      // Keep the drill without its steps rather than losing it.
+      try {
+        items.push(JSON.parse(body.replace(/,\s*"how"[\s\S]*$/, "") + "}"));
+      } catch {
+        // unreadable
+      }
+    }
+  }
+  const head = json.slice(0, start);
+  return normalizeRoutine({
+    title: head.match(/"title"\s*:\s*"([^"]*)"/)?.[1],
+    restSec: Number(head.match(/"restSec"\s*:\s*(\d+)/)?.[1] ?? NaN),
+    stretches: items,
+  });
 }
 
 // Strip the fenced stretch-routine block from displayed coach text and return

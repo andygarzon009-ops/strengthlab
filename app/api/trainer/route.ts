@@ -1796,6 +1796,9 @@ ${user.coachPrompt.trim()}`
     // An overloaded model can accept the request and then say nothing. Give up
     // on it if no words arrive in time, so the next one still gets its turn.
     const FIRST_WORDS_MS = 25_000;
+    // On a plan, the backup starts writing this long into the silence, so a
+    // stalled model costs a few seconds instead of the whole cut-off.
+    const HEDGE_MS = 9_000;
     // Plan-fence rescue is a simple JSON extraction — always use a fast model
     // regardless of which model wrote the prose, so it never adds latency.
     const SYNTH_MODEL = "gemini-3.5-flash-lite";
@@ -1844,6 +1847,12 @@ LOADS: every weight and rep target in that block must come from moving the lift'
 ${balance ? `MOVEMENT: ${balance.call} The split and the heavy bench, squat and pull work stay exactly as planned; athletic lifts only take accessory slots. Their request and their own coaching instructions come first. Give one bullet to it, labelled "**Balance**", saying which recent session made the call.\n` : ""}${blockDirective}NEVER prescribe more reps at a load whose LAST line is marked CEILING — that set was taken to failure and the load is spent. Add a set, or drop the load and take the reps there.
 
 BANNED in a prescription reply: any multi-sentence paragraph; the strings "Here's your session", "Coaching Points", "Notes:", "Key Focus"; a closing or motivational line; listing the lifts as a rundown; restating sets, reps, loads or rest that the card already shows.]`;
+    }
+
+    if (wantsMobility && pendingParsed.length === 0 && !requestedTemplate) {
+      liveMessage += `
+
+[ROUTINE CONTRACT — if this reply includes a stretch-routine block: every item whose name is NOT copied from the MOBILITY DRILL LIBRARY must carry "how", or the athlete gets no instructions for it. Shape: {"name":"Kneeling Wrist Stretch","durationSec":45,"kind":"static","pose":"generic-static","instructions":"one-line cue","how":{"setup":"Kneel on all fours, hands under shoulders, fingers pointing back toward your knees.","steps":["Keep your palms flat and elbows straight.","Shift your hips slowly back toward your heels.","Stop when the forearms feel tight.","Hold and breathe slowly."],"feel":"The inside of the forearms.","easier":"Shift back less, or bend the elbows slightly.","avoid":"Letting the palms peel up."}}. Library drills keep their exact name and need no "how". If they gave a length, count about 2.5 minutes per 60s each-side item and 1.5 minutes per single item, and stay at or under it.]`;
     }
 
     // The pain rules sit far upstream, and the quick model answered "my back
@@ -2007,21 +2016,50 @@ EXCEPTION — if the athlete's message ALSO contains a real question, planning r
         // Attempt to run an end-to-end stream with a given Gemini model.
         // If it fails mid-reply after partial text has been streamed,
         // emit a [RESET] marker so the client discards the half-reply.
-        const runGeminiAttempt = async (modelName: string) => {
+        const runGeminiAttempt = async (modelName: string, backup?: string) => {
           const abort = new AbortController();
+          const backupAbort = new AbortController();
           const timer = setTimeout(() => abort.abort(), FIRST_WORDS_MS);
+          let speaking = false;
+          let backupReply = "";
+          // Written out of sight. Used only if it finishes before the main
+          // model has said a word.
+          const hedge = backup
+            ? setTimeout(async () => {
+                try {
+                  const b = await tryStream(backup, backupAbort.signal);
+                  b.response.catch(() => {});
+                  let text = "";
+                  for await (const chunk of b.stream) text += chunk.text();
+                  if (speaking || !text.trim()) return;
+                  backupReply = text;
+                  abort.abort();
+                } catch {
+                  // The main model still has the rest of its time.
+                }
+              }, HEDGE_MS)
+            : undefined;
           try {
             const result = await tryStream(modelName, abort.signal);
             // Aborting also rejects this unused promise; left alone it would
             // surface as an unhandled rejection.
             result.response.catch(() => {});
-            await drainStream(result, () => clearTimeout(timer));
+            await drainStream(result, () => {
+              speaking = true;
+              clearTimeout(timer);
+              backupAbort.abort();
+            });
             if (!fullResponse.trim()) throw new Error(`${modelName}: empty reply`);
           } catch (streamErr) {
             onStreamFailMidReply();
-            throw streamErr;
+            if (!backupReply) throw streamErr;
+            console.warn(`Trainer: ${modelName} was silent, ${backup} answered`);
+            fullResponse = backupReply;
+            safeEnqueue(encoder.encode(backupReply));
           } finally {
             clearTimeout(timer);
+            clearTimeout(hedge);
+            backupAbort.abort();
           }
         };
 
@@ -2104,7 +2142,7 @@ EXCEPTION — if the athlete's message ALSO contains a real question, planning r
         // (emitted on partial-text failure) tells the client to wipe what
         // has streamed so the next attempt replaces it.
         const ATTEMPTS: (() => Promise<void>)[] = [
-          () => runGeminiAttempt(careful ? PLAN_MODEL : CHAT_MODEL),
+          () => careful ? runGeminiAttempt(PLAN_MODEL, CHAT_MODEL) : runGeminiAttempt(CHAT_MODEL),
           () => runGeminiAttempt(careful ? CHAT_MODEL : PLAN_MODEL),
         ];
         if (anthropic) ATTEMPTS.push(runAnthropicAttempt);
