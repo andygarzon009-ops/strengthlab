@@ -13,6 +13,7 @@
 // quick switch in between.
 
 import { drillSteps, normalizeSteps, type DrillSteps } from "./drillSteps";
+import { DRILLS } from "./mobilityLibrary";
 import { coercePose, type StretchPose } from "./stretchPoses";
 
 export type StretchSide = "both" | "left" | "right";
@@ -107,6 +108,12 @@ function clampDuration(v: unknown): number | null {
   return Math.min(300, Math.max(5, Math.round(n)));
 }
 
+const LIBRARY = new Map(
+  Object.values(DRILLS)
+    .flat()
+    .map((d) => [d.name.toLowerCase(), d]),
+);
+
 // Normalize a parsed routine into a shape every consumer can trust. Drops
 // nameless / durationless stretches (a stretch with no hold time is useless)
 // and coerces side into the known set. Returns null if nothing usable
@@ -124,13 +131,20 @@ function normalizeRoutine(parsed: unknown): StretchRoutine | null {
     if (!name) continue;
     const durationSec = clampDuration(s.durationSec ?? s.duration ?? s.seconds);
     if (durationSec === null) continue;
-    const side =
+    const known = LIBRARY.get(name.toLowerCase());
+    // The model sometimes writes the kind into "side" ({"side":"loaded"}). It
+    // only sends a side for one-side-at-a-time drills, so that means both.
+    const misplacedKind = coerceKind(s.side);
+    let side: StretchSide | null =
       typeof s.side === "string" && VALID_SIDES.has(s.side as StretchSide)
         ? (s.side as StretchSide)
-        : s.side === "each" // tolerate the model saying "each"
+        : s.side === "each" || misplacedKind
           ? "both"
           : null;
-    const kind = coerceKind(s.kind);
+    // We know which library drills are done per side. Trust that over the
+    // model, unless it asked for one particular side.
+    if (known && side !== "left" && side !== "right") side = known.side ?? null;
+    const kind = coerceKind(s.kind) ?? misplacedKind ?? known?.kind ?? null;
     const instructions =
       typeof s.instructions === "string"
         ? s.instructions.trim().slice(0, 500) || undefined
