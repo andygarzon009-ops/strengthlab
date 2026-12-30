@@ -11,7 +11,11 @@
 // in, and it keeps each lift's line about the work.
 
 import { formatPlates } from "@/lib/exercises";
-import type { WorkoutPlan, WorkoutPlanSet } from "@/lib/workoutPlan";
+import {
+  applyPicks,
+  type WorkoutPlan,
+  type WorkoutPlanSet,
+} from "@/lib/workoutPlan";
 
 function num(v: number | string | null | undefined): number | null {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
@@ -89,7 +93,89 @@ function drillLabel(item: {
   return null;
 }
 
-export default function CoachPlanCard({ plan }: { plan: WorkoutPlan }) {
+/// One lift's choices: the coach's pick first, then the alternatives, each
+/// with its work and the reason behind it. Tapping one swaps it into the
+/// session above.
+function LiftOptions({
+  ex,
+  picked,
+  onPick,
+}: {
+  ex: WorkoutPlan["exercises"][number];
+  picked: number;
+  onPick: (option: number) => void;
+}) {
+  const choices = [ex, ...(ex.options ?? [])];
+  return (
+    <div className="mt-2 ml-[18px] space-y-1.5" role="radiogroup" aria-label={`Options for ${ex.name}`}>
+      {choices.map((c, i) => {
+        const on = picked === i - 1;
+        const work = group(c.sets.filter((s) => s.type !== "WARMUP"));
+        return (
+          <button
+            key={c.name}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onPick(i - 1)}
+            className="w-full text-left rounded-xl px-3 py-2 active:scale-[0.99] transition-transform"
+            style={{
+              background: on ? "var(--bg-elevated)" : "transparent",
+              border: `1px solid ${on ? "var(--accent)" : "var(--border)"}`,
+            }}
+          >
+            <span className="flex items-baseline justify-between gap-2">
+              <span
+                className="text-[12px] font-semibold leading-tight"
+                style={{ color: on ? "var(--fg)" : "var(--fg-muted)" }}
+              >
+                {c.name}
+              </span>
+              {i === 0 && (
+                <span
+                  className="text-[10px] font-semibold shrink-0"
+                  style={{ color: "var(--accent)" }}
+                >
+                  Coach&apos;s pick
+                </span>
+              )}
+            </span>
+            <span
+              className="nums block text-[11px] mt-0.5"
+              style={{
+                color: on ? "var(--accent)" : "var(--fg-dim)",
+                fontFamily: "var(--font-geist-mono)",
+              }}
+            >
+              {work.map((g) => workingLabel(c.name, g)).join(" · ")}
+            </span>
+            {c.why && (
+              <span
+                className="block text-[11px] mt-1 leading-snug"
+                style={{ color: "var(--fg-muted)" }}
+              >
+                {c.why}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/// `picks` / `onPick` are only passed where the athlete can still choose;
+/// without them the card shows the coach's session as is.
+export default function CoachPlanCard({
+  plan: source,
+  picks = {},
+  onPick,
+}: {
+  plan: WorkoutPlan;
+  picks?: Record<number, number>;
+  onPick?: (exercise: number, option: number) => void;
+}) {
+  const plan = applyPicks(source, picks);
   const totalSets = plan.exercises.reduce((n, e) => n + (e.sets?.length ?? 0), 0);
   const exerciseCount = plan.exercises.length;
 
@@ -187,6 +273,7 @@ export default function CoachPlanCard({ plan }: { plan: WorkoutPlan }) {
           // Ramp sets live in the warm-up section above; this line is the work.
           const work = group(sets.filter((s) => s.type !== "WARMUP"));
           const rest = restLabel(ex.restSeconds);
+          const choosing = !!onPick && !!source.exercises[i].options?.length;
 
           return (
             <li
@@ -222,7 +309,15 @@ export default function CoachPlanCard({ plan }: { plan: WorkoutPlan }) {
                 )}
               </div>
 
-              {work.length > 0 && (
+              {choosing && (
+                <LiftOptions
+                  ex={source.exercises[i]}
+                  picked={picks[i] ?? -1}
+                  onPick={(o) => onPick(i, o)}
+                />
+              )}
+
+              {!choosing && work.length > 0 && (
                 <div
                   className="nums text-[13px] mt-1 ml-[18px]"
                   style={{

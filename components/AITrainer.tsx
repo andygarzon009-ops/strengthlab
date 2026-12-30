@@ -10,7 +10,7 @@ import {
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { extractPlan, type WorkoutPlan } from "@/lib/workoutPlan";
+import { applyPicks, extractPlan, type WorkoutPlan } from "@/lib/workoutPlan";
 import { shrinkImage } from "@/lib/shrinkImage";
 import { estimatePlanSec } from "@/lib/sessionPace";
 import { useSessionPace } from "@/lib/useSessionPace";
@@ -1261,36 +1261,15 @@ export default function AITrainer() {
                       </ReactMarkdown>
                     </div>
                     {m.plan && (
-                      <>
-                        <CoachPlanCard plan={m.plan} />
-                        <LogPlanButton
-                          plan={m.plan}
-                          onNavigate={() => {
-                            setOpen(false);
-                            router.push("/log?voice=1");
-                          }}
-                        />
-                        <button
-                          type="button"
-                          disabled={loading}
-                          onClick={() =>
-                            send(
-                              `Give me in-depth form cues for each of today's lifts: ${m
-                                .plan!.exercises.map((e) => e.name)
-                                .join(", ")}.`,
-                            )
-                          }
-                          className="w-full rounded-xl px-4 py-2.5 text-[13px] font-medium flex items-center justify-center gap-1.5 active:scale-[0.99] transition-transform disabled:opacity-50"
-                          style={{
-                            background: "var(--bg-elevated)",
-                            border: "1px solid var(--border-strong)",
-                            color: "var(--fg-muted)",
-                          }}
-                        >
-                          <span>💡</span>
-                          Cues for these lifts
-                        </button>
-                      </>
+                      <PlanReply
+                        plan={m.plan}
+                        busy={loading}
+                        onNavigate={() => {
+                          setOpen(false);
+                          router.push("/log?voice=1");
+                        }}
+                        onCues={send}
+                      />
                     )}
                     {m.adjust && (
                       <>
@@ -1756,6 +1735,53 @@ function ApplyAdjustButton({
         </p>
       )}
     </div>
+  );
+}
+
+/// A prescribed session: the card, the button that starts it, and cues — all
+/// three following whichever options the athlete has tapped.
+function PlanReply({
+  plan,
+  busy,
+  onNavigate,
+  onCues,
+}: {
+  plan: WorkoutPlan;
+  busy: boolean;
+  onNavigate: () => void;
+  onCues: (message: string) => void;
+}) {
+  const [picks, setPicks] = useState<Record<number, number>>({});
+  const chosen = applyPicks(plan, picks);
+  return (
+    <>
+      <CoachPlanCard
+        plan={plan}
+        picks={picks}
+        onPick={(ex, option) => setPicks((p) => ({ ...p, [ex]: option }))}
+      />
+      <LogPlanButton plan={chosen} onNavigate={onNavigate} />
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          onCues(
+            `Give me in-depth form cues for each of today's lifts: ${chosen.exercises
+              .map((e) => e.name)
+              .join(", ")}.`,
+          )
+        }
+        className="w-full rounded-xl px-4 py-2.5 text-[13px] font-medium flex items-center justify-center gap-1.5 active:scale-[0.99] transition-transform disabled:opacity-50"
+        style={{
+          background: "var(--bg-elevated)",
+          border: "1px solid var(--border-strong)",
+          color: "var(--fg-muted)",
+        }}
+      >
+        <span>💡</span>
+        Cues for these lifts
+      </button>
+    </>
   );
 }
 

@@ -1396,6 +1396,16 @@ Use a "### Exercise Name" heading per lift, then 3–4 bold-labeled bullets unde
    - If the athlete is asking for analysis, advice, or a non-prescription question, do NOT emit the block — only emit it when you're actually prescribing a session for them to do.
    - MODIFYING AN EXISTING PLAN: when the athlete asks to change a workout you already prescribed — "swap squats for leg press", "replace the bench with incline", "drop the curls", "remove the last exercise", "add a calf raise", "make it 4 sets", "bump the bench to 235", "reorder so deadlifts come first" — you MUST re-emit the COMPLETE updated workout-plan block: every exercise that remains, with the requested change applied, in the new order, NOT just the changed exercise and NOT a prose-only description. Carry over the untouched exercises exactly as they were (same names, sets, reps, weights, restSeconds). Keep the prose to a one-line confirmation of what changed ("Swapped in leg press — here's the updated session.") — an edit does NOT get the title-and-bullets briefing format, just the one line, because the athlete already read that briefing when you first prescribed the session. Apply the same plan-block rules above (full warm-up ramp on the main lift, one exercise object per lift, one set object per working set, integer reps, valid restSeconds). This re-renders the "Do this workout" button with the new plan, so the athlete can freely shape the session by chatting.
 
+   OPTIONS (REQUIRED on every prescribed session — the athlete taps the version they want on the card):
+   - Give 2 to 3 lifts in the session a choice: the main lift, plus the one or two others where a swap is genuinely useful. Every other lift stays as is, with no options.
+   - The exercise itself is YOUR RECOMMENDATION. Add "why" to it, and "options": one or two alternatives, each a full prescription with its own "why". Shape:
+     {"name":"Bulgarian Split Squat (Dumbbell)","restSeconds":120,"why":"<reason>","sets":[...],"options":[{"name":"Smith Machine Bulgarian Split Squat","restSeconds":120,"why":"<reason>","sets":[...]}]}
+   - The recommendation's "why" must come from the athlete's LAST FEW SESSIONS and name the evidence: the trend, stall, missed reps, a lift that has gone missing, fatigue, a weak spot — with the real number or how long ago. One sentence, under 20 words, spoken to the athlete. Never generic ("great for glutes"). Only cite what is in the data; if a lift has little history, say that is the reason.
+   - An option's "why" says when to choose it instead ("Pick this if your lower back feels tight"), one sentence, under 16 words.
+   - Options train the same muscles in the same slot and must be a real difference: another implement, a more stable version, or a friendlier variation. Respect injuries, equipment and the athlete's own instructions. Never offer a lift that is already in the session.
+   - Every option's loads follow the same rules as any lift: forward from ITS OWN LAST line, never copied from the recommended lift. No LAST line means start conservative and say it is new to them in its "why".
+   - Do not list the options in the prose. The card shows them. When editing a plan, keep the options on untouched lifts; if the athlete names the option they want, make it the exercise and move the old one into its options.
+
    WARMUP BLOCK (optional inside the plan block):
    - You can ADDITIONALLY include a "warmup" key alongside "exercises" when a warm-up actually serves this session. Heavy compound days, cold mornings, injury-prone athletes — yes. Pure pump/isolation days, deloads, mobility days — usually no, skip it.
    - Shape: "warmup":{"items":[{"kind":"...","name":"...","durationSec":N},{"kind":"...","name":"...","reps":N,"instructions":"..."}]}
@@ -1753,7 +1763,7 @@ ${user.coachPrompt.trim()}`
       : "";
 
     const WANTS_SESSION =
-      /\b(what should i (?:train|do)|train (?:today|tomorrow|push|pull|legs?|upper|lower|arms?|chest|back|shoulders?|full[- ]body|core)|plan (?:my|me|today|tomorrow)|give me (?:a|my)|build me|write me|suggest (?:my|a)|next workout|prescribe|workout for|session for|(?:push|pull|leg|legs|upper|lower|arm|arms|chest|back|shoulder|full[- ]body|core)\s*(?:day|session|workout))\b/i;
+      /\b(what should i (?:train|do)|train (?:today|tomorrow|push|pull|legs?|upper|lower|arms?|chest|back|shoulders?|full[- ]body|core)|plan (?:my|me|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|make me (?:a|an)|give me (?:a|my)|build me|write me|suggest (?:my|a)|next workout|prescribe|workout for|session for|(?:push|pull|leg|legs|upper|lower|arm|arms|chest|back|shoulder|full[- ]body|core)\s*(?:day|session|workout))\b/i;
     // Spotter mode below owns the message when the athlete reported sets —
     // that's not a prescription, and its own directive replaces this one.
     if (pendingParsed.length === 0 && WANTS_SESSION.test(message)) {
@@ -1767,6 +1777,8 @@ ${user.coachPrompt.trim()}`
 - two to four more bullets, each ONE line, each "- **Label** — the reason". A lift earns a bullet only when something changed or a stall is being attacked, and the bullet must carry WHY, never just its numbers.
 
 Then the workout-plan block.
+
+OPTIONS: in that block, 2 to 3 lifts (the main lift included) must carry "why" plus "options" with one or two alternatives, exactly as the OPTIONS rules describe. The exercise itself is your pick; its "why" cites what the last few sessions actually show, with a real number or how long ago.
 
 LOADS: every weight and rep target in that block must come from moving the lift's "LAST" line in PER-EXERCISE PROGRESSION forward — more reps at that load, more load at those reps, or an extra set. Do not anchor to an older heavier session or to a PR; do not prescribe under the LAST line without naming the reason (deload, cut, recovery, injury, a move into a higher-rep block, their request) in a bullet.
 ${blockDirective}NEVER prescribe more reps at a load whose LAST line is marked CEILING — that set was taken to failure and the load is spent. Add a set, or drop the load and take the reps there.
@@ -1966,7 +1978,7 @@ EXCEPTION — if the athlete's message ALSO contains a real question, planning r
           try {
             const stream = anthropic.messages.stream({
               model: "claude-haiku-4-5",
-              max_tokens: 2048,
+              max_tokens: 4096,
               system: [
                 {
                   type: "text",

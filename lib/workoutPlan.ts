@@ -25,6 +25,14 @@ export type WorkoutPlanWarmup = {
   }[];
 };
 
+/// Another way to do one lift of the session, loaded for this athlete.
+export type WorkoutPlanOption = {
+  name: string;
+  restSeconds?: number;
+  sets: WorkoutPlanSet[];
+  why?: string;
+};
+
 export type WorkoutPlan = {
   title?: string;
   type?: string;
@@ -34,6 +42,10 @@ export type WorkoutPlan = {
     name: string;
     restSeconds?: number;
     sets: WorkoutPlanSet[];
+    /// Why the coach recommends this lift over its `options`.
+    why?: string;
+    /// Alternatives the athlete can tap instead. The lift itself is the pick.
+    options?: WorkoutPlanOption[];
   }[];
 };
 
@@ -131,6 +143,56 @@ function mergeKey(name: string): string {
     .trim();
 }
 
+const cleanWhy = (v: unknown): string | undefined =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : undefined;
+
+// At most two alternatives per lift, each with real sets to do.
+function normalizeOptions(raw: unknown, pick: string): WorkoutPlanOption[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set([mergeKey(pick)]);
+  const out: WorkoutPlanOption[] = [];
+  for (const o of raw as (Partial<WorkoutPlanOption> | null)[]) {
+    const name = typeof o?.name === "string" ? o.name.trim() : "";
+    if (!o || !name || seen.has(mergeKey(name))) continue;
+    const sets = (Array.isArray(o.sets) ? o.sets : []).filter(
+      (s): s is WorkoutPlanSet => !!s && typeof s === "object",
+    );
+    if (sets.length === 0) continue;
+    seen.add(mergeKey(name));
+    const why = cleanWhy(o.why);
+    out.push({
+      name,
+      ...(typeof o.restSeconds === "number" ? { restSeconds: o.restSeconds } : {}),
+      sets,
+      ...(why ? { why } : {}),
+    });
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
+/// The session as the athlete will do it: each lift swapped for the option
+/// they tapped. `picks` maps exercise index → option index; anything missing
+/// stays on the coach's pick. The barbell ramp is re-checked afterwards, since
+/// a swap can change which lift is the main one.
+export function applyPicks(
+  plan: WorkoutPlan,
+  picks: Record<number, number>,
+): WorkoutPlan {
+  return ensureRampUpWarmup({
+    ...plan,
+    exercises: plan.exercises.map((ex, i) => {
+      const o = ex.options?.[picks[i] ?? -1];
+      const restSeconds = o?.restSeconds ?? ex.restSeconds;
+      return {
+        name: o?.name ?? ex.name,
+        ...(restSeconds !== undefined ? { restSeconds } : {}),
+        sets: o?.sets ?? ex.sets,
+      };
+    }),
+  });
+}
+
 // Sanitize a parsed plan into a shape every consumer can trust. The model
 // drifts most when EDITING a prescription — asked to swap, remove, or
 // reorder a lift it may leave a null hole in the exercises array, drop the
@@ -174,13 +236,27 @@ function normalizePlan(parsed: WorkoutPlan | null): WorkoutPlan | null {
       continue;
     }
 
+    const options = normalizeOptions(ex.options, name);
+    const why = options.length > 0 ? cleanWhy(ex.why) : undefined;
     exercises.push({
       name,
       ...(rest !== undefined ? { restSeconds: rest } : {}),
       sets,
+      ...(why ? { why } : {}),
+      ...(options.length > 0 ? { options } : {}),
     });
   }
   if (exercises.length === 0) return null;
+  // An option that's already in the session would put the same lift in twice.
+  const inSession = new Set(exercises.map((e) => mergeKey(e.name)));
+  for (const ex of exercises) {
+    if (!ex.options) continue;
+    ex.options = ex.options.filter((o) => !inSession.has(mergeKey(o.name)));
+    if (ex.options.length === 0) {
+      delete ex.options;
+      delete ex.why;
+    }
+  }
   return { ...parsed, exercises };
 }
 
