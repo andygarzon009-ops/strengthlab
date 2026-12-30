@@ -158,6 +158,34 @@ export const DRILLS: Record<string, MobilityDrill[]> = {
       regression: "let the shoulder rest on a cushion and hold the ankle with a strap",
     },
   ],
+  "Hip flexor strength": [
+    {
+      name: "Standing Knee Hold",
+      kind: "loaded",
+      pose: "knee-raise",
+      durationSec: 30,
+      side: "both",
+      cue: "Pull the knee up with the hands, let go, and hold it there with the hip. Stand tall, squeeze the standing glute",
+      regression: "hold at hip height, or 5s on and 5s off",
+    },
+    {
+      name: "Psoas March",
+      kind: "loaded",
+      pose: "psoas-march",
+      durationSec: 50,
+      cue: "On your back, knees over hips, mini band around the feet if you have one. Hold one knee in while the other leg pushes out 3s, low back down",
+      regression: "no band and a shorter push",
+    },
+    {
+      name: "Seated Leg Lifts",
+      kind: "loaded",
+      pose: "seated-leg-lift",
+      durationSec: 30,
+      side: "both",
+      cue: "Sit tall, leg locked straight, hands beside the thigh. Lift the heel a few inches, pause, lower slowly without leaning back",
+      regression: "hands further back, slight bend in the knee",
+    },
+  ],
   "Posterior chain — hamstrings & spine": [
     {
       name: "Jefferson Curl",
@@ -374,6 +402,23 @@ const d = (
 const SLANT_GROUP = "Slant board — calves, ankles & hamstrings";
 
 export const TEMPLATES: MobilityTemplate[] = [
+  {
+    slug: "hip-flexor-strength",
+    aliases: ["hip flexor strength", "hip flexor routine", "hip flexor strengthening", "strengthen my hip flexors"],
+    framing:
+      "Hip flexors, strengthened first and then stretched while they're working. About 9 minutes. Do it every 2 to 3 days, away from the hour before heavy squats.",
+    routine: {
+      title: "Hip Flexor Strength",
+      restSec: 15,
+      stretches: [
+        d("Hip flexor strength", "Standing Knee Hold"),
+        d("Hip flexor strength", "Psoas March"),
+        d("Hip flexor strength", "Seated Leg Lifts"),
+        d("Hips — front / quads", "Split Squat Hold"),
+        d("Hips — front / quads", "Couch Stretch", { durationSec: 45 }),
+      ],
+    },
+  },
   {
     slug: "slant-board-5",
     // Matched by wantsSlantTemplate(), which also has to rule out requests for

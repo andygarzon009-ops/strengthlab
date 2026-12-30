@@ -6,12 +6,14 @@ import Link from "next/link";
 import GuidedStretch from "@/components/GuidedStretch";
 import {
   tryParseRoutine,
-  DEFAULT_REST_SEC,
-  SWITCH_SEC,
-  GET_READY_SEC,
+  routineDurationSec,
   type StretchRoutine,
 } from "@/lib/stretchRoutine";
-import { readStretchRoutineRaw, clearStretchSession } from "@/lib/stretchSession";
+import {
+  readStretchRoutineRaw,
+  clearStretchSession,
+  hasLiveStretchSession,
+} from "@/lib/stretchSession";
 import { TEMPLATES } from "@/lib/mobilityLibrary";
 
 // The coach's "Do this stretching routine" button stashes the routine JSON in
@@ -23,23 +25,19 @@ import { TEMPLATES } from "@/lib/mobilityLibrary";
 // mobility library instead of dead-ending. They don't depend on the coach
 // having generated anything, so the good sessions are always one tap away.
 
-function runtimeMinutes(r: StretchRoutine): number {
-  const rest = r.restSec ?? DEFAULT_REST_SEC;
-  const total = r.stretches.reduce((sum, s) => {
-    const perSide = s.side === "both" ? s.durationSec * 2 + SWITCH_SEC : s.durationSec;
-    return sum + perSide + rest;
-  }, GET_READY_SEC);
-  return Math.round(total / 60);
-}
-
 export default function StretchPage() {
   const router = useRouter();
   const [routine, setRoutine] = useState<StretchRoutine | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    // A link can name a standing routine (/stretch?routine=<slug>). It beats a
+    // leftover one from the coach, but never a session paused halfway.
+    const slug = new URLSearchParams(window.location.search).get("routine");
+    const named = TEMPLATES.find((t) => t.slug === slug);
     const raw = readStretchRoutineRaw();
-    if (raw) setRoutine(tryParseRoutine(raw));
+    if (named && !hasLiveStretchSession()) setRoutine(named.routine);
+    else if (raw) setRoutine(tryParseRoutine(raw));
     setReady(true);
   }, []);
 
@@ -80,7 +78,7 @@ export default function StretchPage() {
                   className="text-[11px] font-medium shrink-0"
                   style={{ color: "var(--fg-dim)" }}
                 >
-                  ~{runtimeMinutes(t.routine)} min ·{" "}
+                  ~{Math.round(routineDurationSec(t.routine) / 60)} min ·{" "}
                   {t.routine.stretches.length} drills
                 </span>
               </div>

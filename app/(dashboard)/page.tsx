@@ -10,6 +10,7 @@ import { CardSkeleton, FeedListSkeleton } from "@/components/FeedSkeletons";
 import FeedTop, { FeedPRs } from "@/components/FeedTop";
 import CrewPulse from "@/components/CrewPulse";
 import HeartRateCard from "@/components/HeartRateCard";
+import HipRoutineCard from "@/components/HipRoutineCard";
 import Wordmark from "@/components/Wordmark";
 import NotificationsBell from "@/components/NotificationsBell";
 import { loadSessionProgress } from "@/lib/sessionProgress";
@@ -67,6 +68,10 @@ export default async function FeedPage() {
       </Suspense>
       <Suspense fallback={<CardSkeleton height={290} />}>
         <FeedTop userId={userId} />
+      </Suspense>
+      {/* Only for athletes who made hip flexors a priority, when one is due. */}
+      <Suspense fallback={null}>
+        <HipRoutineCard userId={userId} />
       </Suspense>
       <Suspense fallback={null}>
         <HeartRateCard userId={userId} />

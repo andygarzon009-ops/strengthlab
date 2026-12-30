@@ -218,6 +218,57 @@ export const GUIDES: Guide[] = [
     avoid: "Leaning back or arching your lower back. That takes the stretch away from the hip.",
   },
   {
+    name: "Standing Knee Hold",
+    match: /standing (?:knee (?:hold|raise|lift)|psoas hold|hip flexor (?:hold|iso\w*|lift))/,
+    setup:
+      "Stand tall next to a wall with one hand on it. Shift your weight onto one leg, knee soft. The other leg does the work.",
+    steps: [
+      "Lift the working knee as high as you can without leaning back.",
+      "Use your hands to pull it a little higher, then let go.",
+      "Hold the knee up there with the hip alone. It will want to drop, so fight it.",
+      "Keep your ribs down, and squeeze the glute of the standing leg.",
+      "When it sinks below hip height, lower it, take one breath and lift again.",
+    ],
+    feel: "Deep at the front of the hip on the lifted side. A cramp there is common; shake it out.",
+    easier: "Hold the knee at hip height, or lift for 5 seconds and rest for 5.",
+    avoid: "Leaning back or hiking the hip to keep the knee up. Lower it if the front of the hip pinches.",
+  },
+  {
+    name: "Psoas March",
+    match: /(?:psoas|hip flexor|banded|supine) march/,
+    not: /standing|seated|bridge/,
+    setup:
+      "Lie on your back with both knees above your hips, shins level with the floor. If you have a mini band, loop it around both feet. Arms by your sides.",
+    steps: [
+      "Press your lower back gently into the floor and keep it there.",
+      "Pull one knee toward your chest and hold it.",
+      "Push the other leg out slowly for 3 seconds, heel just above the floor.",
+      "Pause for 1 second with the leg long.",
+      "Pull it back in with control, then switch legs.",
+      "Keep alternating slowly until the timer ends.",
+    ],
+    feel: "The front of both hips and your lower abs.",
+    easier: "Skip the band and don't straighten the leg as far.",
+    avoid: "Letting your lower back lift off the floor. Shorten the push if it does.",
+  },
+  {
+    name: "Seated Leg Lifts",
+    match: /seated (?:straight.?leg|leg|hip flexor) (?:lifts?|raises?|lift.?offs?)/,
+    not: /machine|calf/,
+    setup:
+      "Sit on the floor with one leg straight in front of you and the other bent, foot flat. Put your hands on the floor either side of the straight thigh.",
+    steps: [
+      "Sit as tall as you can and lock the straight knee, toes up.",
+      "Lift that heel a few inches off the floor without leaning back.",
+      "Pause for 1 second at the top.",
+      "Lower slowly and just touch the floor.",
+      "Repeat. Move your hands closer to the knee to make it harder.",
+    ],
+    feel: "The top of the thigh, right up at the hip crease.",
+    easier: "Put your hands further back and lean back slightly, or bend the knee a little.",
+    avoid: "Rocking your body to swing the leg up.",
+  },
+  {
     name: "Yoga Quad Stretch",
     match: /(?:yoga|kneeling|half.?kneeling) quad/,
     setup:

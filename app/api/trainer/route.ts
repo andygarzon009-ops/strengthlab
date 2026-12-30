@@ -29,6 +29,7 @@ import {
   matchTemplate,
   slantBoardMention,
 } from "@/lib/mobilityLibrary";
+import { hipRoutineStatus, wantsHipRoutine } from "@/lib/hipRoutine";
 import { getFuelWeek, todayOf } from "@/lib/nutritionToday";
 import { asksAboutFood, foodHistoryContext, requestedFoodDays } from "@/lib/foodHistory";
 import { dietSummary } from "@/lib/diet";
@@ -1853,6 +1854,21 @@ BANNED in a prescription reply: any multi-sentence paragraph; the strings "Here'
       liveMessage += `
 
 [ROUTINE CONTRACT — if this reply includes a stretch-routine block: every item whose name is NOT copied from the MOBILITY DRILL LIBRARY must carry "how", or the athlete gets no instructions for it. Shape: {"name":"Kneeling Wrist Stretch","durationSec":45,"kind":"static","pose":"generic-static","instructions":"one-line cue","how":{"setup":"Kneel on all fours, hands under shoulders, fingers pointing back toward your knees.","steps":["Keep your palms flat and elbows straight.","Shift your hips slowly back toward your heels.","Stop when the forearms feel tight.","Hold and breathe slowly."],"feel":"The inside of the forearms.","easier":"Shift back less, or bend the elbows slightly.","avoid":"Letting the palms peel up."}}. Library drills keep their exact name and need no "how". If they gave a length, count about 2.5 minutes per 60s each-side item and 1.5 minutes per single item, and stay at or under it.]`;
+    }
+
+    // Next to the message, or it gets lost among the standing notes.
+    // Only on messages about training, so a question about chicken stays one.
+    if (
+      wantsHipRoutine(user?.coachPrompt) &&
+      pendingParsed.length === 0 &&
+      (planning || wantsMobility || /\b(hips?|recover\w*|rest day|train(?:ing)?|work ?outs?)\b/i.test(message))
+    ) {
+      const hips = hipRoutineStatus(workouts, user?.timezone || "UTC");
+      if (hips.due) {
+        liveMessage += `
+
+[HIP ROUTINE DUE — ${hips.daysSince === null ? "no hip strengthening routine is logged" : `their last hip strengthening routine was ${hips.daysSince} days ago`}, and they asked to be reminded after 2 days. If they are asking what to train, for a session, for hip or lower-body mobility, or about recovery, suggest the "Hip Flexor Strength" routine in ONE line or bullet: 9 minutes, after training or on its own, not right before heavy squats. It is an extra: never put its drills in the workout-plan block. Skip it if they're reporting hip or groin pain, or if you already suggested it in this chat.]`;
+      }
     }
 
     // The pain rules sit far upstream, and the quick model answered "my back
