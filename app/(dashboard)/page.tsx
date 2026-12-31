@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import { requireAuth } from "@/lib/session";
 import Link from "next/link";
 import WeeklyRecap from "@/components/WeeklyRecap";
@@ -14,6 +15,7 @@ import HipRoutineCard from "@/components/HipRoutineCard";
 import Wordmark from "@/components/Wordmark";
 import NotificationsBell from "@/components/NotificationsBell";
 import { loadSessionProgress } from "@/lib/sessionProgress";
+import { workoutWhen } from "@/lib/localDay";
 
 export default async function FeedPage() {
   const userId = await requireAuth();
@@ -25,7 +27,7 @@ export default async function FeedPage() {
   const tz = currentUser?.timezone || "UTC";
   const now = new Date();
   const part = (o: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat("en-US", { timeZone: tz, ...o }).format(now);
+    zonedFormat("en-US", { timeZone: tz, ...o }).format(now);
   const weekdayLong = part({ weekday: "long" }).toUpperCase();
   const firstName = currentUser?.name?.split(" ")[0] ?? "Athlete";
   const monthDay = part({ month: "short", day: "numeric" }).toUpperCase();
@@ -61,12 +63,13 @@ export default async function FeedPage() {
         <PendingInvites userId={userId} />
       </Suspense>
       {/* A fresh PR leads for 48 h as a slim strip, then Today (training
-          block, recovery, Macros / Activity), then This week (days, stats,
-          muscle recovery), with heart rate as its own card just above it. */}
+          block, recovery, Macros / Stress / Activity), then This week (days,
+          stats, muscle recovery), with heart rate as its own card just above
+          it. */}
       <Suspense fallback={null}>
         <FeedPRs userId={userId} />
       </Suspense>
-      <Suspense fallback={<CardSkeleton height={290} />}>
+      <Suspense fallback={<CardSkeleton height={400} />}>
         <FeedTop userId={userId} />
       </Suspense>
       {/* Only for athletes who made hip flexors a priority, when one is due. */}
@@ -84,7 +87,7 @@ export default async function FeedPage() {
       </Suspense>
 
       <Suspense fallback={<FeedListSkeleton />}>
-        <FeedList userId={userId} />
+        <FeedList userId={userId} tz={tz} />
       </Suspense>
     </div>
     </PullToRefresh>
@@ -94,7 +97,7 @@ export default async function FeedPage() {
 /// The workout feed itself — the heaviest query (workouts × exercises × sets ×
 /// reactions × comments). Isolated in its own async component so it streams in
 /// behind a skeleton rather than blocking the page shell.
-async function FeedList({ userId }: { userId: string }) {
+async function FeedList({ userId, tz }: { userId: string; tz: string }) {
   const workouts = await prisma.workout.findMany({
     where: { userId },
     include: {
@@ -117,7 +120,8 @@ async function FeedList({ userId }: { userId: string }) {
         },
       },
     },
-    orderBy: { date: "desc" },
+    // `date` is a day, not a time, so two sessions on one day tie on it.
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     take: 20,
   });
 
@@ -179,6 +183,7 @@ async function FeedList({ userId }: { userId: string }) {
             key={workout.id}
             workout={workout}
             currentUserId={userId}
+            when={workoutWhen(workout, tz)}
             progress={progress[workout.id]}
           />
         ))}

@@ -12,7 +12,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { applyPicks, extractPlan, type WorkoutPlan } from "@/lib/workoutPlan";
 import { shrinkImage } from "@/lib/shrinkImage";
-import { estimatePlanSec } from "@/lib/sessionPace";
+import { formatDurationLabel, planSize } from "@/lib/sessionPace";
 import { useSessionPace } from "@/lib/useSessionPace";
 import {
   COACH_ADJUST_EVENT,
@@ -451,11 +451,17 @@ export default function AITrainer() {
     if (search.get("coach") !== "1") return;
     const ask = search.get("ask");
     if (ask) pendingAskRef.current = ask.slice(0, 500);
+    // `plan` is when today's plan was written (the Today card's "Open plan").
+    // A chat cleared since then would open empty, so the clear mark moves back
+    // to just before it.
+    const planAt = Number(search.get("plan"));
+    if (planAt > 0) setClearedAt((cur) => Math.min(cur, planAt - 1));
     setOpen(true);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       url.searchParams.delete("coach");
       url.searchParams.delete("ask");
+      url.searchParams.delete("plan");
       window.history.replaceState(null, "", url.toString());
     }
   }, [search]);
@@ -947,6 +953,9 @@ export default function AITrainer() {
       };
       setMessages((prev) => [...prev, assistantMsg]);
       setStreaming("");
+      // The feed's Today card shows today's plan: refresh it underneath, so
+      // closing the coach never reveals the numbers from before.
+      if (plan && pathnameRef.current === "/") router.refresh();
     } catch (err) {
       // A resync (return-from-background) aborted this stale stream on
       // purpose — it owns the recovery + loading state, so bail quietly.
@@ -1553,21 +1562,6 @@ export default function AITrainer() {
   );
 }
 
-function formatDurationLabel(seconds: number): string {
-  // Round to the nearest 5 minutes for sets <60min — feels more like a
-  // human estimate than "37 min" precision. For longer sessions show
-  // "1h 5m" so the unit is unambiguous.
-  if (seconds < 60) return `~1 min`;
-  const minsRaw = seconds / 60;
-  if (minsRaw < 60) {
-    const rounded = Math.max(5, Math.round(minsRaw / 5) * 5);
-    return `~${rounded} min`;
-  }
-  const h = Math.floor(minsRaw / 60);
-  const m = Math.round((minsRaw - h * 60) / 5) * 5;
-  return m > 0 ? `~${h}h ${m}m` : `~${h}h`;
-}
-
 // The stretching-routine analog of "Do this workout": stash the routine for
 // the /stretch player to hydrate, then navigate. No server round-trip — a
 // stretch routine isn't logged as a workout, it's just performed live.
@@ -1810,15 +1804,14 @@ function LogPlanButton({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const totalSets = plan.exercises.reduce(
-    (n, e) => n + (e.sets?.length ?? 0),
-    0
-  );
-  const exerciseCount = plan.exercises.length;
   // Same model, and the same personal pace, as the live header's time left
   // (lib/sessionPace.ts) — warm-up block and ramp-up sets included.
   const pace = useSessionPace();
-  const durationLabel = formatDurationLabel(estimatePlanSec(plan, pace));
+  const {
+    lifts: exerciseCount,
+    sets: totalSets,
+    duration: durationLabel,
+  } = planSize(plan, pace);
 
   const onClick = async () => {
     if (pending) return;

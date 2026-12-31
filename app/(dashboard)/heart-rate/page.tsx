@@ -1,5 +1,6 @@
 import { requireAuth } from "@/lib/session";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import HeartRateView from "@/components/HeartRateView";
 import HealthReconnectBanner from "@/components/HealthReconnectBanner";
 import BackButton from "@/components/BackButton";
@@ -37,7 +38,7 @@ export default async function HeartRatePage() {
     ageFromBirthDate(user?.birthDate),
     observedMaxHr._max.maxHeartRate ?? null
   );
-  const dateKey = new Intl.DateTimeFormat("en-CA", {
+  const dateKey = zonedFormat("en-CA", {
     timeZone: tz,
     year: "numeric",
     month: "2-digit",

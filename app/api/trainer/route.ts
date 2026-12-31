@@ -6,6 +6,7 @@ import {
   type CardioMetrics,
 } from "@/lib/cardio";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import { requireAuth } from "@/lib/session";
 import { GoogleGenerativeAI, type GenerationConfig } from "@google/generative-ai";
 import Anthropic from "@anthropic-ai/sdk";
@@ -22,7 +23,7 @@ import { parseLiveLog } from "@/lib/parseLiveLog";
 import { diffSnapshots, formatDelta, interpret } from "@/lib/bodyMeasurements";
 import { computeWeakSpots, formatWeakSpotsForPrompt } from "@/lib/weakSpots";
 import { extractAdjust } from "@/lib/workoutAdjust";
-import { hasValidPlan } from "@/lib/workoutPlan";
+import { hasValidPlan, reconcilePlanReply } from "@/lib/workoutPlan";
 import { STRETCH_POSES } from "@/lib/stretchPoses";
 import {
   formatMobilityLibraryForPrompt,
@@ -34,6 +35,7 @@ import { getFuelWeek, todayOf } from "@/lib/nutritionToday";
 import { asksAboutFood, foodHistoryContext, requestedFoodDays } from "@/lib/foodHistory";
 import { dietSummary } from "@/lib/diet";
 import { cleanMealPrefs, mealPrefSummary } from "@/lib/mealPrefs";
+import { lastNightStatus, type NightTimes } from "@/lib/lastNight";
 import { asksAboutSleep, requestedNights, sleepHistoryContext } from "@/lib/sleepDigest";
 import { ageFromBirthDate, estimateMaxHr } from "@/lib/hrZones";
 import {
@@ -307,6 +309,8 @@ export async function POST(req: NextRequest) {
           restingHr: true,
           restingBaselineHr: true,
           sleepSummary: true,
+          sleepNightKey: true,
+          sleepHistory: true,
           readinessFactors: true,
         },
       }),
@@ -355,7 +359,7 @@ export async function POST(req: NextRequest) {
     const tz = user?.timezone || "UTC";
     const now = new Date();
     const fmtLong = (d: Date) =>
-      new Intl.DateTimeFormat("en-US", {
+      zonedFormat("en-US", {
         timeZone: tz,
         weekday: "long",
         month: "long",
@@ -364,7 +368,7 @@ export async function POST(req: NextRequest) {
       }).format(d);
     // en-CA gives ISO YYYY-MM-DD when given timeZone — handy for isoToday
     const fmtIso = (d: Date) =>
-      new Intl.DateTimeFormat("en-CA", {
+      zonedFormat("en-CA", {
         timeZone: tz,
         year: "numeric",
         month: "2-digit",
@@ -754,7 +758,7 @@ Only include zones that actually have time in them. Lead with one line of plain 
     // Day counts are in the athlete's own timezone, like every other date here.
     const dayNumber = (d: Date) =>
       Date.parse(
-        `${new Intl.DateTimeFormat("en-CA", { timeZone: user?.timezone || "UTC" }).format(d)}T00:00:00Z`,
+        `${zonedFormat("en-CA", { timeZone: user?.timezone || "UTC" }).format(d)}T00:00:00Z`,
       ) / 86_400_000;
     const todayNumber = dayNumber(new Date());
     const balance = movementBalance(
@@ -841,16 +845,36 @@ ${lines.join("\n\n")}`;
         lightMin?: number;
         awakeMin?: number;
       } | null;
+      const factors = (ha.readinessFactors as ReadinessFactor[] | null) ?? [];
+      const lastNight = lastNightStatus({
+        nightKey: ha.sleepNightKey,
+        syncedAt: ha.recoveryAt,
+        nights: ha.sleepHistory as NightTimes[] | null,
+        tz,
+      });
+      const older = lastNight.olderNight;
       const ls: string[] = [];
       ls.push(`- Recovery score: ${ha.recoveryScore}/100 (${ha.recoveryBand ?? "?"})`);
+      if (lastNight.text) {
+        const basis =
+          older && factors.some((f) => f.key === "sleep")
+            ? `The recovery score uses sleep from the night of ${older} instead`
+            : "The recovery score doesn't include sleep";
+        ls.push(
+          `- LAST NIGHT: ${lastNight.text}. ${basis}, and the HRV and resting HR below are the latest readings, possibly from an earlier night. Never describe any of it as last night's, and don't treat the missing night as poor sleep; if it matters, ask how they slept.`,
+        );
+      }
       if (sleep?.asleepMin != null) {
         const h = Math.floor(sleep.asleepMin / 60);
         const m = sleep.asleepMin % 60;
         const eff = sleep.inBedMin
           ? Math.round((sleep.asleepMin / sleep.inBedMin) * 100)
           : null;
+        const which = lastNight.text
+          ? `Older sleep, night of ${older ?? "unknown date"} (NOT last night)`
+          : "Last night's sleep";
         ls.push(
-          `- Last night's sleep: ${h}h ${m}m asleep${eff != null ? ` (${eff}% efficiency)` : ""} — Deep ${sleep.deepMin ?? 0}m, REM ${sleep.remMin ?? 0}m, Light ${sleep.lightMin ?? 0}m, Awake ${sleep.awakeMin ?? 0}m`,
+          `- ${which}: ${h}h ${m}m asleep${eff != null ? ` (${eff}% efficiency)` : ""} — Deep ${sleep.deepMin ?? 0}m, REM ${sleep.remMin ?? 0}m, Light ${sleep.lightMin ?? 0}m, Awake ${sleep.awakeMin ?? 0}m`,
         );
       }
       if (ha.hrvMs != null) {
@@ -864,7 +888,6 @@ ${lines.join("\n\n")}`;
         );
       }
       // Deductions: skin temp, breathing rate, training-load spike.
-      const factors = (ha.readinessFactors as ReadinessFactor[] | null) ?? [];
       for (const f of factors) {
         if (f.key === "temp" || f.key === "resp" || f.key === "load") {
           ls.push(
@@ -872,7 +895,7 @@ ${lines.join("\n\n")}`;
           );
         }
       }
-      return `READINESS & SLEEP (from the athlete's Fitbit via Google Health — last night; a HARD INPUT into today's recommendation):
+      return `READINESS & SLEEP (from the athlete's Fitbit via Google Health — ${lastNight.text ? "latest on record, NOT last night" : "last night"}; a HARD INPUT into today's recommendation):
 ${ls.join("\n")}
 Recovery (the app calls this score "Recovery" — never call it "readiness") = sleep + overnight HRV + resting HR against the athlete's own baseline, minus deductions for a skin-temperature spike, a raised breathing rate, or a training-load spike over the last two days. A temperature or breathing deduction can be early illness: if either fired, say so plainly and steer to an easy day or rest — never a PR attempt. A load deduction means they've stacked hard days: cut volume, not just intensity.
 Calibrate today's intensity and volume to this: a low recovery score, short or poor sleep, suppressed HRV, or elevated resting HR means pull back load, add rest, or suggest a lighter / mobility / deload day — and say so explicitly. A high score with good sleep green-lights harder work. Don't over-react to a single night, and remember sleep/recovery only update on nights the watch is worn.`;
@@ -979,7 +1002,7 @@ ${lines}${reading ? `\n  Read: ${reading}` : ""}
 
     // Local date → what was trained, for the week and food-history lines.
     const localDateOf = (d: Date) =>
-      new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+      zonedFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
     const trainedOn = new Map<string, string>();
     for (const w of workoutDates) {
       const k = localDateOf(w.date);
@@ -1398,9 +1421,10 @@ Use a "### Exercise Name" heading per lift, then 3–4 bold-labeled bullets unde
    - The fenced language tag MUST be exactly \`workout-plan\` (with a hyphen). The client hides the raw JSON and renders it as the session card plus a "Do this workout" button — without it, the athlete sees no session at all and loses the one-tap-log feature.
    - Use exact exercise names that appear in this athlete's RECENT SESSIONS / PER-EXERCISE PROGRESSION blocks above when the lift exists in their history. Otherwise use canonical names ("Barbell Bench Press", "Incline Dumbbell Press", "Romanian Deadlift", "Pull-Up", etc.). Names without any matching exercise will be created as a custom exercise — that's fine, but prefer existing names so PRs and progression tracking line up. For a back squat ALWAYS specify the bar position — "Back Squat (High Bar)" or "Back Squat (Low Bar)" — never a bare "Back Squat"; default to whichever the athlete already logs, or Low Bar if they have no squat history.
    - Emit one object in "sets" per WORKING set, even when the prescription is "3×5 at 225" — the athlete needs to check off each set individually. So 3×5 at 225 = 3 set objects with the same weight/reps. Drop sets, top sets + back-offs, and AMRAPs each get their own explicit set object with the weight/reps you're prescribing.
-   - ONE OBJECT IN "exercises" PER LIFT — never emit the same exercise name twice in a plan. A top set and its back-offs are ONE exercise: put every set, at every load, in that single exercise's "sets" array, heaviest work first. E.g. a 270 top single followed by two back-off sets at 250 is ONE entry: "sets":[{"type":"WORKING","weight":270,"reps":6},{"type":"WORKING","weight":250,"reps":8},{"type":"WORKING","weight":250,"reps":8}] — NOT two entries named "Hip Thrust Machine". Same for drop sets and AMRAP finishers. "restSeconds" is per-exercise, so when a top set and its back-offs want different rests, set it to the LONGER one; splitting the lift in two to carry two rest values renders it as two separate exercises on the athlete's card and in their log.
+   - ONE OBJECT IN "exercises" PER LIFT — never emit the same exercise name twice in a plan. A top set and its back-offs are ONE exercise: put every set, at every load, in that single exercise's "sets" array, heaviest work first. E.g. a 270 top set of 6 followed by two back-off sets at 250 is ONE entry: "sets":[{"type":"WORKING","weight":270,"reps":6},{"type":"WORKING","weight":250,"reps":8},{"type":"WORKING","weight":250,"reps":8}] — NOT two entries named "Hip Thrust Machine". Same for drop sets and AMRAP finishers. "restSeconds" is per-exercise, so when a top set and its back-offs want different rests, set it to the LONGER one; splitting the lift in two to carry two rest values renders it as two separate exercises on the athlete's card and in their log.
    - Warm-up sets (type:"WARMUP") belong in the plan block even though the prose stays tight — they get pushed to the athlete's log to check off, NOT described in text. On the session's MAIN compound barbell lift (the first heavy compound — bench, squat, deadlift, overhead press, barbell row, front squat, RDL), prepend a FULL RAMP-UP — multiple progressively heavier warm-up sets that climb from the empty bar up toward (but never reaching) the working weight, with descending reps. A typical ramp is ~4–5 sets: empty bar (45 lb) × ~10, then roughly 55% × 5, 70% × 3, 85% × 2, 92% × 1 of the working load (rounded to the nearest 5 lb, each set strictly lighter than the working weight). That is exactly what the Barbell Bench Press example above shows for a 225 working weight: 45×10 → 125×5 → 160×3 → 190×2 → 205×1, then the working sets. Scale the number of ramp sets to the load — a heavy 5-plate squat earns the full ramp; a light 95 lb lift needs only the bar and a set or two. Only the main lift gets the ramp — accessories do NOT. Skip it entirely for isolation/pump work, machines, deloads, and bodyweight movements. Do NOT add any warm-up prose; the sets live only in the plan block.
    - EVERY "weight" AND "reps" MUST TRACE BACK TO THE LIFT'S "LAST" LINE in PER-EXERCISE PROGRESSION. Before you write a load, find that lift's LAST line and move it forward — more reps at that load, more load at those reps, or an extra set. Do not copy the LAST line unchanged unless you're explicitly holding (deload, cut, bad recovery, athlete's request), and do not reach past it to an older, heavier session or a PR. A lift with no LAST line is one the athlete has never logged: start conservative and say so.
+   - WORDS MUST MATCH THE REPS. "Single", "double" and "triple" mean exactly 1, 2 and 3 reps; "a set of 5" means 5. In every bullet and every "why", describe a lift's work only in words that match the "reps" you put on that lift's sets: a 1×4 is a "top set of 4", never a "heavy triple". When unsure, say "top set". Past sets keep the reps they were actually done for.
    - "weight" is in pounds. For bodyweight movements (Pull-Up, Push-Up, Dip, etc.) use weight:0 unless you're prescribing added load. For timed holds, put the held seconds in "reps".
    - "reps" is REQUIRED on EVERY set — never omit it, never leave it null, never emit it as a range or word. It MUST be a single positive integer (e.g. 5, 8, 12). For a prescribed range like "8–12", pick the lower bound (8). For AMRAPs / "to failure" / "max reps", commit to a concrete target the athlete should aim for (the lowest realistic rep count, e.g. 8 for an 8+ AMRAP) and call out the AMRAP intent in the prose. Never emit strings like "AMRAP", "max", "to failure", "8-12", or an object — the athlete's log will render blank reps fields and they'll have to type every number in by hand.
    - "title" must describe the SESSION CONTENT, never the weekday. Use the split label ("Push Day", "Pull Day", "Legs Day", "Upper Day", "Lower Day", "Full Body", etc.) or a focus ("Bench-Focused Push", "Squat Day"). Never include weekday names ("Monday", "Tuesday", "Wed", …) — the athlete may run Monday's plan on a Tuesday and the log must stay accurate to what was trained.
@@ -1425,7 +1449,7 @@ Use a "### Exercise Name" heading per lift, then 3–4 bold-labeled bullets unde
      {"name":"Bulgarian Split Squat (Dumbbell)","restSeconds":120,"why":"<reason>","sets":[...],"options":[{"name":"Smith Machine Bulgarian Split Squat","restSeconds":120,"why":"<reason>","sets":[...]}]}
    - The recommendation's "why" must come from the athlete's LAST FEW SESSIONS and name the evidence: the trend, stall, missed reps, a lift that has gone missing, fatigue, a weak spot — with the real number or how long ago. One sentence, under 20 words, spoken to the athlete. Never generic ("great for glutes"). Only cite what is in the data; if a lift has little history, say that is the reason.
    - EQUAL EFFORT IS THE RULE. An option is a different way to do the SAME hard work, never an easier way out. It keeps the recommended lift's structure: the same number of working sets, the same top-set / back-off shape, the same rep targets (within 2 reps) and the same RIR. A heavy compound is swapped only for another heavy compound that loads the same muscles as hard — never for a lighter variation, an isolation move, a bodyweight version or a "back-friendly" fallback.
-   - An option's "why" sells it as an equal: what it hits just as hard and what is different about it ("Same heavy triple, more quad drive out of the bottom"), one sentence, under 16 words. Never pitch it as easier, lighter, safer, quicker, back-friendly, or for when they are tired or sore, even if they have an injury on file.
+   - An option's "why" sells it as an equal: what it hits just as hard and what is different about it ("Same top-set load on the legs, more quad drive out of the bottom"), one sentence, under 16 words. Never pitch it as easier, lighter, safer, quicker, back-friendly, or for when they are tired or sore, even if they have an injury on file.
    - Options train the same muscles in the same slot, on a different implement or a comparable variation. Respect injuries, equipment and the athlete's own instructions: if an injury rules a lift out, do not offer it at all, on either side. Never offer a lift that is already in the session. If no equally hard alternative exists for a lift, give another lift the choice instead.
    - Set every option's load so it is as hard as the recommended lift at those reps and RIR. Start from ITS OWN LAST line and move it forward; if that line was light, easy or old, go up to match the effort. With no LAST line, estimate the load from their closest related lift at the same RIR and say in its "why" that it is new, so they adjust after set one. Never copy a number straight across: loads differ between implements.
    - Do not list the options in the prose. The card shows them. When editing a plan, keep the options on untouched lifts; if the athlete names the option they want, make it the exercise and move the old one into its options.
@@ -1847,6 +1871,8 @@ OPTIONS: if it is a strength session, 2 to 3 lifts in that block (the main lift 
 LOADS: every weight and rep target in that block must come from moving the lift's "LAST" line in PER-EXERCISE PROGRESSION forward — more reps at that load, more load at those reps, or an extra set. Do not anchor to an older heavier session or to a PR; do not prescribe under the LAST line without naming the reason (deload, cut, recovery, injury, a move into a higher-rep block, their request) in a bullet.
 ${balance ? `MOVEMENT: ${balance.call} The split and the heavy bench, squat and pull work stay exactly as planned; athletic lifts only take accessory slots. Their request and their own coaching instructions come first. Give one bullet to it, labelled "**Balance**", saying which recent session made the call.\n` : ""}${blockDirective}NEVER prescribe more reps at a load whose LAST line is marked CEILING — that set was taken to failure and the load is spent. Add a set, or drop the load and take the reps there.
 
+REP WORDS: single = 1 rep, double = 2, triple = 3. Never call a set by a rep count it isn't prescribed for, in a bullet or a "why" — a 1×4 is a "top set of 4", not a "triple".
+
 BANNED in a prescription reply: any multi-sentence paragraph; the strings "Here's your session", "Coaching Points", "Notes:", "Key Focus"; a closing or motivational line; listing the lifts as a rundown; restating sets, reps, loads or rest that the card already shows.]`;
     }
 
@@ -2251,8 +2277,15 @@ EXCEPTION — if the athlete's message ALSO contains a real question, planning r
             }
           }
 
+          // Store the words that match the numbers. The client applies the same
+          // check as it renders, so what's on screen and what's kept agree. A
+          // mid-session adjustment isn't a plan, so it's stored as is.
           await prisma.trainerMessage.create({
-            data: { userId, role: "assistant", content: fullResponse },
+            data: {
+              userId,
+              role: "assistant",
+              content: liveAdjust ? fullResponse : reconcilePlanReply(fullResponse),
+            },
           });
 
           try {

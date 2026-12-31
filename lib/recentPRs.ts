@@ -4,6 +4,7 @@
 
 import { cache } from "react";
 import { prisma } from "@/lib/db";
+import { workoutWhen } from "@/lib/localDay";
 
 const WINDOW_MS = 48 * 60 * 60 * 1000;
 const TREND_DAYS = 56;
@@ -13,9 +14,8 @@ export type RecentPR = {
   exercise: string;
   value: number;
   reps: number | null;
-  date: Date;
   /// "today" / "yesterday", decided here rather than while rendering.
-  when: "today" | "yesterday";
+  when: string;
   workoutId: string | null;
   previous: { value: number; reps: number | null } | null;
   /// Top working-set weight per session, oldest first (up to 8).
@@ -23,17 +23,19 @@ export type RecentPR = {
 };
 
 export const loadRecentPRs = cache(async (userId: string): Promise<RecentPR[]> => {
-  const prs = await prisma.personalRecord.findMany({
-    where: {
-      userId,
-      type: "WEIGHT",
-      date: { gte: new Date(Date.now() - WINDOW_MS) },
-    },
-    include: { exercise: { select: { name: true } } },
-    orderBy: { date: "desc" },
-    take: 5,
-  });
-  if (prs.length === 0) return [];
+  const [user, prs] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } }),
+    prisma.personalRecord.findMany({
+      where: {
+        userId,
+        type: "WEIGHT",
+        date: { gte: new Date(Date.now() - WINDOW_MS) },
+      },
+      include: { exercise: { select: { name: true } } },
+      orderBy: { date: "desc" },
+      take: 5,
+    }),
+  ]);
 
   return Promise.all(
     prs.map(async (pr) => {
@@ -89,11 +91,8 @@ export const loadRecentPRs = cache(async (userId: string): Promise<RecentPR[]> =
         exercise: pr.exercise.name,
         value: pr.value,
         reps: pr.reps,
-        date: pr.date,
-        when:
-          Date.now() - pr.date.getTime() < 20 * 3_600_000
-            ? ("today" as const)
-            : ("yesterday" as const),
+        // By calendar day: the record carries its workout's day, not a time.
+        when: workoutWhen({ date: pr.date }, user?.timezone),
         workoutId: pr.workoutId,
         previous,
         trend,

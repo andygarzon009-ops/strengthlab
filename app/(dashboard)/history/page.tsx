@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/db";
 import { requireAuth } from "@/lib/session";
-import { labelForType, shapeForType, formatDuration } from "@/lib/exercises";
-import { startOfMonth, endOfMonth } from "date-fns";
+import { isWorkingSet, labelForType, shapeForType, formatDuration } from "@/lib/exercises";
 import Link from "next/link";
 import HistoryCalendar from "@/components/HistoryCalendar";
 import ProgressRow from "@/components/ProgressRow";
@@ -29,29 +28,15 @@ export default async function HistoryPage() {
     orderBy: { date: "desc" },
   });
 
-  const workoutIdsWithPR = new Set(
-    (
-      await prisma.personalRecord.findMany({
-        where: {
-          userId,
-          workoutId: { in: workouts.map((w) => w.id) },
-        },
-        select: { workoutId: true },
-      })
-    )
-      .map((p) => p.workoutId)
-      .filter((x): x is string => !!x)
-  );
-
   // Each strength session's headline lift against last time — the same row
-  // the feed shows. Best-effort: the list renders fine without it.
+  // the feed shows, and the one place that decides whether a session is a PR.
+  // Best-effort: the list renders fine without it.
   const progress = await loadSessionProgress(userId, workouts).catch(
     () => ({}) as Awaited<ReturnType<typeof loadSessionProgress>>,
   );
 
   const now = new Date();
-  const monthStart = startOfMonth(now);
-  const monthEnd = endOfMonth(now);
+  const todayKey = formatDateKey(now, tz);
   const workoutDateStrings = workouts.map((w) => formatDateKey(w.date, tz));
   // Days trained as a deload show in deload blue on the calendar.
   const deloadDateStrings = workouts
@@ -77,7 +62,7 @@ export default async function HistoryPage() {
           Math.max(
             1,
             Math.ceil(
-              (Date.now() -
+              (now.getTime() -
                 new Date(workouts[workouts.length - 1].date).getTime()) /
                 (7 * 24 * 60 * 60 * 1000)
             )
@@ -89,9 +74,9 @@ export default async function HistoryPage() {
     { label: "All Time", value: workouts.length },
     {
       label: "This Month",
-      value: workouts.filter(
-        (w) => new Date(w.date) >= monthStart && new Date(w.date) <= monthEnd
-      ).length,
+      // The athlete's month, by the same date keys the calendar uses. The
+      // server's own month boundaries are UTC.
+      value: workoutDateStrings.filter((k) => k.slice(0, 7) === todayKey.slice(0, 7)).length,
     },
     { label: "Per Week", value: avgPerWeek },
   ];
@@ -112,6 +97,7 @@ export default async function HistoryPage() {
         deloadDates={deloadDateStrings}
         workoutIdByDate={workoutIdByDate}
         earliestYear={earliestYear}
+        todayKey={todayKey}
       />
 
       <div
@@ -131,8 +117,8 @@ export default async function HistoryPage() {
               {stat.value}
             </p>
             <p
-              className="label text-[9px] mt-1.5"
-              style={{ color: "var(--fg-dim)" }}
+              className="text-[12px] mt-1.5"
+              style={{ color: "var(--fg-muted)" }}
             >
               {stat.label}
             </p>
@@ -159,7 +145,7 @@ export default async function HistoryPage() {
             const typeLabel = labelForType(workout.type);
             const shape = shapeForType(workout.type);
             const workingSets = workout.exercises.flatMap((e) =>
-              e.sets.filter((s) => (s.type === "WORKING" || s.type === "SUPERSET" || s.type === "DROP_SET"))
+              e.sets.filter(isWorkingSet)
             );
 
             return (
@@ -172,22 +158,22 @@ export default async function HistoryPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <span
-                        className="label text-[9px]"
-                        style={{ color: "var(--fg-dim)" }}
+                        className="text-[12px]"
+                        style={{ color: "var(--fg-muted)" }}
                       >
                         {typeLabel}
                       </span>
                       {workout.isDeload && (
                         <span
-                          className="label text-[9px]"
+                          className="text-[12px] font-semibold"
                           style={{ color: "#60a5fa" }}
                         >
                           · Deload
                         </span>
                       )}
-                      {workoutIdsWithPR.has(workout.id) && (
+                      {progress[workout.id]?.isPR && (
                         <span
-                          className="label text-[9px]"
+                          className="text-[12px] font-semibold"
                           style={{ color: "var(--accent)" }}
                         >
                           · PR
@@ -198,9 +184,9 @@ export default async function HistoryPage() {
                       {workout.title}
                     </h3>
                     <p
-                      className="text-[11px] mt-1 nums"
+                      className="text-[13px] mt-1 nums"
                       style={{
-                        color: "var(--fg-dim)",
+                        color: "var(--fg-muted)",
                         fontFamily: "var(--font-geist-mono)",
                       }}
                     >
@@ -223,8 +209,8 @@ export default async function HistoryPage() {
                           </span>
                         </p>
                         <p
-                          className="text-[11px] mt-0.5"
-                          style={{ color: "var(--fg-dim)" }}
+                          className="text-[13px] mt-0.5"
+                          style={{ color: "var(--fg-muted)" }}
                         >
                           {workingSets.length} sets
                         </p>
@@ -243,8 +229,8 @@ export default async function HistoryPage() {
                           )}
                         </p>
                         <p
-                          className="text-[11px] mt-0.5"
-                          style={{ color: "var(--fg-dim)" }}
+                          className="text-[13px] mt-0.5"
+                          style={{ color: "var(--fg-muted)" }}
                         >
                           {formatDuration(workout.duration)}
                         </p>
@@ -290,7 +276,7 @@ export default async function HistoryPage() {
                     {workout.exercises.slice(0, 3).map((ex) => (
                       <span
                         key={ex.id}
-                        className="text-[10px] px-2 py-0.5 rounded"
+                        className="text-[12px] px-2 py-0.5 rounded"
                         style={{
                           background: "var(--bg-elevated)",
                           color: "var(--fg-muted)",
@@ -301,8 +287,8 @@ export default async function HistoryPage() {
                     ))}
                     {workout.exercises.length > 3 && (
                       <span
-                        className="text-[10px] px-2 py-0.5"
-                        style={{ color: "var(--fg-dim)" }}
+                        className="text-[12px] px-2 py-0.5"
+                        style={{ color: "var(--fg-muted)" }}
                       >
                         +{workout.exercises.length - 3}
                       </span>

@@ -249,10 +249,12 @@ export default function StageDetail({
   stage,
   stored,
   initialNight,
+  todayKey,
 }: {
   stage: StageKey;
   stored: SleepNightHistory[]; // oldest first; newest nights carry segments
   initialNight: string | null;
+  todayKey: string; // in the athlete's timezone
 }) {
   const st = STAGE_STYLE[stage];
   const info = STAGE_INFO[stage];
@@ -314,7 +316,8 @@ export default function StageDetail({
   const rangeNights = inRangeNights;
 
   const s = latest ? status(stage, latest) : null;
-  const recent = latest ? latest.date >= daysBack(1) : false;
+  // Keyed by the morning, so only today's night is last night.
+  const recent = latest ? latest.date >= todayKey : false;
   const ranges: Range[] = timeline.length ? ["D", "W", "M", "Y"] : ["W", "M", "Y"];
   const waiting = (range === "Y" || range === "M") && yearState === "loading";
 
@@ -403,7 +406,7 @@ export default function StageDetail({
               </button>
               <div className="text-center">
                 <p className="text-[13px] font-semibold">
-                  {nightIdx === 0 && recent ? "Last night" : `${weekday(night.date)} ${dayLabel(night.date)}`}
+                  {night.date >= todayKey ? "Last night" : `${weekday(night.date)} ${dayLabel(night.date)}`}
                 </p>
                 <p className="text-[11px] tabular-nums" style={{ color: "var(--fg-muted)" }}>
                   {clock(Date.parse(night.startUtc!), night.offsetSec!)} – {clock(Date.parse(night.endUtc!), night.offsetSec!)}

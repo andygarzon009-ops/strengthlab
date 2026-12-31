@@ -3,7 +3,6 @@
 import { CARDIO_SET_TYPE, cardioTotal } from "@/lib/cardio";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { formatDistanceToNow } from "date-fns";
 import {
   REACTION_TYPES,
   FEELING_OPTIONS,
@@ -11,6 +10,7 @@ import {
   shapeForType,
   formatDuration,
   formatLoad,
+  isWorkingSet,
 } from "@/lib/exercises";
 import ReactionButtons, { ReactionIcon } from "@/components/ReactionButtons";
 import ProgressRow from "@/components/ProgressRow";
@@ -58,9 +58,13 @@ const PR_LIME = "#a3e635";
 export default function FeedWorkoutCard({
   workout,
   currentUserId,
+  when,
   progress,
 }: {
   workout: WorkoutProp;
+  /// "3h ago" / "yesterday", worded on the server by workoutWhen so it can't
+  /// disagree with the other cards.
+  when: string;
   currentUserId: string;
   /// The session's headline lift against last time (own feed only).
   progress?: SessionProgress;
@@ -70,7 +74,7 @@ export default function FeedWorkoutCard({
   const shape = shapeForType(workout.type);
   const feeling = FEELING_OPTIONS.find((f) => f.value === workout.feeling);
   const workingSets = workout.exercises.flatMap((e) =>
-    e.sets.filter((s) => s.type === "WORKING")
+    e.sets.filter(isWorkingSet)
   );
   // The heaviest working set of the session, carrying the lift it came from
   // so a plate-loaded top set can read in plates rather than rack pounds.
@@ -102,7 +106,7 @@ export default function FeedWorkoutCard({
           {isOwn ? (
             // Your own log: no avatar or "You", just when.
             <p className="text-[12px] pt-0.5" style={{ color: "var(--fg-dim)" }}>
-              {formatDistanceToNow(new Date(workout.date), { addSuffix: true })}
+              {when}
             </p>
           ) : (
             <div className="flex items-center gap-3 min-w-0">
@@ -124,9 +128,7 @@ export default function FeedWorkoutCard({
                   className="text-[11px] mt-0.5"
                   style={{ color: "var(--fg-dim)" }}
                 >
-                  {formatDistanceToNow(new Date(workout.date), {
-                    addSuffix: true,
-                  })}
+                  {when}
                 </p>
               </div>
             </div>

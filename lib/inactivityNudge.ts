@@ -10,6 +10,8 @@
 /// So the bar is each athlete's own cadence. Median gap between their recent
 /// sessions, and a nudge only once the current gap is meaningfully past it.
 
+import { zonedFormat } from "@/lib/zone";
+
 /** How far back to look when working out someone's rhythm. */
 const WINDOW_DAYS = 56;
 
@@ -147,7 +149,7 @@ export function nudgeCopy(
   decision: Extract<NudgeDecision, { nudge: true }>,
   timezone?: string | null
 ): { title: string; body: string; url: string; tag: string } {
-  const weekday = new Intl.DateTimeFormat("en-US", {
+  const weekday = zonedFormat("en-US", {
     weekday: "long",
     timeZone: timezone || "UTC",
   }).format(decision.lastDate);
@@ -172,7 +174,7 @@ export function nudgeCopy(
  */
 export function localHour(now: Date, timezone?: string | null): number {
   try {
-    const hour = new Intl.DateTimeFormat("en-US", {
+    const hour = zonedFormat("en-US", {
       hour: "numeric",
       hour12: false,
       timeZone: timezone || "UTC",

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { localDateKey } from "@/lib/blockStamp";
-import { shapeForType } from "@/lib/exercises";
+import { isWorkingSet, shapeForType } from "@/lib/exercises";
 import Link from "next/link";
 import { loadTodayPlan, splitLabel, weekKeys } from "@/lib/todayPlan";
 import { loadRhythm } from "@/lib/rhythm";
@@ -62,10 +62,7 @@ export default async function WeeklyRecap({ userId }: { userId: string }) {
   const sets = week.reduce(
     (n, w) =>
       n +
-      w.exercises.reduce(
-        (m, e) => m + e.sets.filter((s) => s.type === "WORKING").length,
-        0,
-      ),
+      w.exercises.reduce((m, e) => m + e.sets.filter(isWorkingSet).length, 0),
     0,
   );
 
@@ -105,12 +102,9 @@ export default async function WeeklyRecap({ userId }: { userId: string }) {
 
   return (
     // The card opens Progress from anywhere on it, via a link stretched
-    // across the whole card underneath; Avg HR sits above it as its own link (links can't nest, so the card isn't one).
-    <section
-      aria-label="This week"
-      className="card relative p-4 mb-3"
-
-    >
+    // across the whole card underneath; Avg HR sits above it as its own link
+    // (links can't nest, so the card isn't one).
+    <section aria-label="This week" className="card relative p-4 mb-3">
       <Link
         href="/strength"
         aria-label="Open progress"

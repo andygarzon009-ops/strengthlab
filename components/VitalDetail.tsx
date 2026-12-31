@@ -439,9 +439,11 @@ function verdict(metric: VitalKey, v: number, usual: number | null): string {
 export default function VitalDetail({
   metric,
   nights,
+  todayKey,
 }: {
   metric: VitalKey;
   nights: VitalNight[]; // newest first; only used by the night view
+  todayKey: string; // in the athlete's timezone
 }) {
   const cfg = VITALS[metric];
   const hasNight = cfg.night && nights.length > 0;
@@ -519,7 +521,8 @@ export default function VitalDetail({
 
   const good = latest ? vitalIsGood(metric, latest.v, usual) : null;
   const tone = good == null ? "var(--fg-muted)" : good ? GOOD : WARN;
-  const recent = latest ? Date.now() - dateOf(latest.date).getTime() < 2 * 86400e3 : false;
+  // Keyed by the morning, so only today's reading is last night's.
+  const recent = latest ? latest.date >= todayKey : false;
   const ranges: Range[] = hasNight ? ["D", "W", "M", "Y"] : ["W", "M", "Y"];
   const unitSp = cfg.unit === "%" || cfg.unit === "°C" ? "" : " ";
 
@@ -627,7 +630,7 @@ export default function VitalDetail({
               </button>
               <div className="text-center">
                 <p className="text-[13px] font-semibold">
-                  {nightIdx === 0 ? "Last night" : `${weekday(night.date)} ${dayLabel(night.date)}`}
+                  {night.date >= todayKey ? "Last night" : `${weekday(night.date)} ${dayLabel(night.date)}`}
                 </p>
                 <p className="text-[11px] tabular-nums" style={{ color: "var(--fg-muted)" }}>
                   {clock(Date.parse(night.startUtc), night.offsetSec)} – {clock(Date.parse(night.endUtc), night.offsetSec)}

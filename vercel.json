@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/nudge",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/stress",
+      "schedule": "0 21 * * *"
     }
   ]
 }

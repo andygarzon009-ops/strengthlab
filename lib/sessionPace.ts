@@ -93,6 +93,30 @@ export function estimatePlanSec(plan: PlanLike, pace: SessionPace = DEFAULT_PACE
   );
 }
 
+/// Rounded to 5 minutes: it's an estimate, and "~37 min" claims more than that.
+/// "1h 5m" past the hour, so the unit is unambiguous.
+export function formatDurationLabel(seconds: number): string {
+  const mins = Math.max(5, Math.round(seconds / 60 / 5) * 5);
+  if (mins < 60) return `~${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m > 0 ? `~${h}h ${m}m` : `~${h}h`;
+}
+
+/// A plan's size as the coach's card states it: lifts, sets (ramp-up sets
+/// included, since they're ticked off too) and length. The feed's Today card
+/// uses this same function, so the two can't quote different sessions.
+export function planSize(
+  plan: PlanLike,
+  pace: SessionPace = DEFAULT_PACE,
+): { lifts: number; sets: number; duration: string } {
+  return {
+    lifts: plan.exercises.length,
+    sets: plan.exercises.reduce((n, e) => n + (e.sets?.length ?? 0), 0),
+    duration: formatDurationLabel(estimatePlanSec(plan, pace)),
+  };
+}
+
 /// Live "time left". `ticks` are the epoch-ms stamps of ticked working sets.
 /// Before the first working set: the planned total minus time already spent,
 /// but never less than the working sets themselves need. After it: sets left

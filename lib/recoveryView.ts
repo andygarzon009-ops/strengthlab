@@ -9,6 +9,7 @@ import {
   recoveryWindow,
   type MuscleStat,
 } from "@/lib/bodyScan";
+import { zonedFormat } from "@/lib/zone";
 
 type Load = Record<string, MuscleStat | undefined>;
 
@@ -72,16 +73,16 @@ function overRow(name: string, m: MuscleStat): RecoveryRow {
 /// lands, in the athlete's timezone.
 export function whenReady(hours: number, tz: string, now = new Date()): string {
   const at = new Date(now.getTime() + hours * 3_600_000);
-  const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
+  const day = (d: Date) => zonedFormat("en-CA", { timeZone: tz }).format(d);
   const hour = Number(
-    new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(at),
+    zonedFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(at),
   );
   const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
   const today = day(now);
   const tomorrow = day(new Date(now.getTime() + 86_400_000));
   if (day(at) === today) return part === "evening" ? "tonight" : `this ${part}`;
   if (day(at) === tomorrow) return `tomorrow ${part}`;
-  const wd = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(at);
+  const wd = zonedFormat("en-US", { timeZone: tz, weekday: "short" }).format(at);
   return `${wd} ${part}`;
 }
 

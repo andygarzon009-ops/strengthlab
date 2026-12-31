@@ -122,6 +122,44 @@ model User {
   bodyMeasurements       BodyMeasurement[]
   createdSessions        TrainingSession[]        @relation("SessionCreator")
   sessionMemberships     SessionMember[]
+  stressDays             StressDay[]
+  stressAlertState       StressAlertState?
+}
+
+/// One local day of estimated daytime stress (lib/stress.ts). Today's row is
+/// rewritten as the day goes on; powers the 7/30-day history and the learned
+/// calm heart rate. A day with no readings keeps null scores, so it isn't
+/// fetched again.
+model StressDay {
+  id        String    @id @default(cuid())
+  userId    String
+  dateKey   String // local YYYY-MM-DD
+  avgScore  Float?
+  peakScore Float?
+  peakAt    DateTime?
+  lowMin    Int       @default(0)
+  mediumMin Int       @default(0)
+  highMin   Int       @default(0)
+  calmHr    Int?
+  spikes    Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey])
+}
+
+/// Stress-spike alerts: the opt-out, and what's been sent, which is what
+/// keeps two triggers (the schedule and an open app) from alerting twice.
+model StressAlertState {
+  userId        String    @id
+  alertsEnabled Boolean   @default(true)
+  lastAlertAt   DateTime?
+  alertDayKey   String?
+  alertsToday   Int       @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 /// Two or more athletes training together — one session, one log each.

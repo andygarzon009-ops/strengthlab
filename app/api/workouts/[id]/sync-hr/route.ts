@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { requireAuth } from "@/lib/session";
 import { measureHrRecovery } from "@/lib/hrRecovery";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import { listHeartRateBetween, healthErrorMessage } from "@/lib/googleHealth";
 import {
   getCachedSessions,
@@ -102,7 +103,7 @@ export async function POST(
   });
   const tz = user?.timezone ?? "UTC";
   const dayKey = (d: Date) =>
-    new Intl.DateTimeFormat("en-CA", {
+    zonedFormat("en-CA", {
       timeZone: tz,
       year: "numeric",
       month: "2-digit",

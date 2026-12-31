@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { zonedFormat } from "@/lib/zone";
 import { hrZoneBands, hrZoneColor } from "@/lib/hrZones";
 import { useScrub, scrubIndex } from "@/lib/useScrub";
 import { hapticTick } from "@/lib/haptics";
@@ -167,7 +168,7 @@ export default function WorkoutHRChart({
         return { at, end, endIdx, label: m.label, idx, bpm: data[idx].bpm };
       });
 
-    const timeFmt = new Intl.DateTimeFormat(undefined, {
+    const timeFmt = zonedFormat(undefined, {
       hour: "numeric",
       minute: "2-digit",
     });

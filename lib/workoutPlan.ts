@@ -4,6 +4,8 @@
 // carries a usable plan, or needs a synthesis rescue pass). Keeping one
 // implementation guarantees the two sides agree on what counts as valid.
 
+import { fixRepTalkInProse, fixWhy } from "@/lib/repTalk";
+
 export type WorkoutPlanSet = {
   type?: "WARMUP" | "WORKING";
   weight?: number | string | null;
@@ -166,7 +168,7 @@ function normalizeOptions(raw: unknown, pick: string): WorkoutPlanOption[] {
     if (sets.length === 0) continue;
     seen.add(mergeKey(name));
     const reason = cleanWhy(o.why);
-    const why = reason && !SOFT_PITCH.test(reason) ? reason : undefined;
+    const why = reason && !SOFT_PITCH.test(reason) ? fixWhy(reason, sets) : undefined;
     out.push({
       name,
       ...(typeof o.restSeconds === "number" ? { restSeconds: o.restSeconds } : {}),
@@ -253,7 +255,8 @@ function normalizePlan(parsed: WorkoutPlan | null): WorkoutPlan | null {
     }
 
     const options = normalizeOptions(ex.options, name).map((o) => matchSets(o, sets));
-    const why = options.length > 0 ? cleanWhy(ex.why) : undefined;
+    const reason = options.length > 0 ? cleanWhy(ex.why) : undefined;
+    const why = reason ? fixWhy(reason, sets) : undefined;
     exercises.push({
       name,
       ...(rest !== undefined ? { restSeconds: rest } : {}),
@@ -306,7 +309,34 @@ export function tryParsePlan(jsonRaw: string): WorkoutPlan | null {
 // the parsed plan if present. Tolerates streaming partials, fence-tag
 // variants (workout-plan / workout_plan / workoutplan, any case), and also
 // rescues plans the model emitted as a bare ```json block.
+//
+// The prose comes back held to the plan's own reps (lib/repTalk.ts), so a
+// bullet can't call a 1×4 top set a "heavy triple" above the card saying 1×4.
 export function extractPlan(raw: string): {
+  text: string;
+  plan: WorkoutPlan | null;
+} {
+  const found = splitPlan(raw);
+  return found.plan
+    ? { ...found, text: fixRepTalkInProse(found.text, found.plan.exercises) }
+    : found;
+}
+
+/// The reply as it should be stored: when the coach's words contradicted the
+/// plan, the corrected version, so the wrong wording isn't fed back to the
+/// model as its own history. Untouched when there was nothing to fix.
+export function reconcilePlanReply(raw: string): string {
+  const { text, plan } = splitPlan(raw);
+  if (!plan) return raw;
+  const fixed = fixRepTalkInProse(text, plan.exercises);
+  const whys = plan.exercises.flatMap((e) => [e.why, ...(e.options ?? []).map((o) => o.why)]);
+  // JSON-escaped, the way each reason sits inside the raw block.
+  const same = whys.every((w) => !w || raw.includes(JSON.stringify(w).slice(1, -1)));
+  if (fixed === text && same) return raw;
+  return `${fixed}\n\n\`\`\`workout-plan\n${JSON.stringify(plan)}\n\`\`\``;
+}
+
+function splitPlan(raw: string): {
   text: string;
   plan: WorkoutPlan | null;
 } {

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { hrZoneBands, hrZoneColor, type HrZoneBand } from "@/lib/hrZones";
 import { useScrub, scrubIndex } from "@/lib/useScrub";
 import { hapticTick } from "@/lib/haptics";
+import { zonedFormat } from "@/lib/zone";
 
 type Sample = { t: string; bpm: number };
 type Bucket = { startMin: number; min: number; max: number };
@@ -220,6 +221,41 @@ export default function DailyHRChart({
 
   return (
     <div>
+      <RangeTabs range={range} onRangeChange={onRangeChange} loading={loading} onRefresh={refresh} />
+
+      {range === "H" ? (
+        <HourCard
+          maxHr={maxHr}
+          samples={hourSamples}
+          windowStart={hourWindow?.start ?? null}
+          windowEnd={hourWindow?.end ?? null}
+          tz={data.tz}
+          loading={loading}
+        />
+      ) : range === "D" ? (
+        <DayCard data={data} loading={loading} maxHr={maxHr} restingHr={restingHr} />
+      ) : (
+        <RangeCard range={range} days={rangeDays} loading={loading} maxHr={maxHr} />
+      )}
+    </div>
+  );
+}
+
+/// The H / D / W / M / Y pills and the refresh button. The Stress page uses
+/// the same ones.
+export function RangeTabs({
+  range,
+  onRangeChange,
+  loading,
+  onRefresh,
+}: {
+  range: Range;
+  onRangeChange: (r: Range) => void;
+  loading: boolean;
+  onRefresh: () => void;
+}) {
+  return (
+    <>
       <div className="flex items-center gap-2 mb-3">
         <div
           className="flex gap-1 p-1 rounded-full flex-1"
@@ -235,6 +271,7 @@ export default function DailyHRChart({
                 key={r.value}
                 type="button"
                 onClick={() => onRangeChange(r.value)}
+                aria-pressed={active}
                 className="flex-1 py-2 rounded-full text-[13px] font-semibold transition-colors"
                 style={{
                   background: active ? "var(--bg-elevated)" : "transparent",
@@ -249,7 +286,7 @@ export default function DailyHRChart({
         </div>
         <button
           type="button"
-          onClick={refresh}
+          onClick={onRefresh}
           disabled={loading}
           aria-label="Refresh"
           className="w-10 h-10 rounded-full flex items-center justify-center"
@@ -280,22 +317,7 @@ export default function DailyHRChart({
         </button>
       </div>
       <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
-
-      {range === "H" ? (
-        <HourCard
-          maxHr={maxHr}
-          samples={hourSamples}
-          windowStart={hourWindow?.start ?? null}
-          windowEnd={hourWindow?.end ?? null}
-          tz={data.tz}
-          loading={loading}
-        />
-      ) : range === "D" ? (
-        <DayCard data={data} loading={loading} maxHr={maxHr} restingHr={restingHr} />
-      ) : (
-        <RangeCard range={range} days={rangeDays} loading={loading} maxHr={maxHr} />
-      )}
-    </div>
+    </>
   );
 }
 
@@ -356,7 +378,7 @@ function HourCard({
                 ),
               }))
         }
-        maxHr={maxHr}
+        describe={bpmReading(maxHr)}
       >
         {(marker) => (
           <HourSvg
@@ -404,7 +426,7 @@ function DayCard({
 }) {
   const buckets = useMemo<Bucket[]>(() => {
     if (!data.samples?.length) return [];
-    const fmt = new Intl.DateTimeFormat("en-US", {
+    const fmt = zonedFormat("en-US", {
       timeZone: data.tz,
       hour: "2-digit",
       minute: "2-digit",
@@ -463,7 +485,7 @@ function DayCard({
           // Same mapping DaySvg uses to place the bucket.
           xFrac: b.startMin / (24 * 60),
         }))}
-        maxHr={maxHr}
+        describe={bpmReading(maxHr)}
       >
         {(marker) => (
           <DaySvg
@@ -491,7 +513,7 @@ function DayCard({
   );
 }
 
-const CARD: React.CSSProperties = {
+export const CARD: React.CSSProperties = {
   background: "var(--bg-card)",
   border: "1px solid var(--border-strong)",
 };
@@ -502,12 +524,13 @@ function avgBpm(samples: Sample[]): number | null {
 }
 
 /// Low / avg / high (and one context reading) under a chart, each number in
-/// the colour of the zone it falls in.
-function StatStrip({
+/// the colour of the zone it falls in. Something other than a heart rate
+/// brings its own `text` and `color`.
+export function StatStrip({
   items,
   maxHr,
 }: {
-  items: { label: string; bpm: number | null; neutral?: boolean }[];
+  items: { label: string; bpm?: number | null; neutral?: boolean; text?: string; color?: string }[];
   maxHr?: number | null;
 }) {
   return (
@@ -525,12 +548,13 @@ function StatStrip({
               className="text-[17px] font-bold tabular-nums leading-tight"
               style={{
                 color:
-                  it.bpm != null && maxHr && !it.neutral
+                  it.color ??
+                  (it.bpm != null && maxHr && !it.neutral
                     ? hrZoneColor(it.bpm, maxHr)
-                    : "var(--fg)",
+                    : "var(--fg)"),
               }}
             >
-              {it.bpm ?? "—"}
+              {it.text ?? it.bpm ?? "—"}
             </p>
             <p className="text-[11px] mt-0.5" style={{ color: "var(--fg-muted)" }}>
               {it.label}
@@ -542,7 +566,7 @@ function StatStrip({
   );
 }
 
-function StaleHint({ latestAt }: { latestAt: Date }) {
+export function StaleHint({ latestAt }: { latestAt: Date }) {
   const ageMin = Math.floor((Date.now() - latestAt.getTime()) / 60_000);
   if (ageMin < 15) return null;
   return (
@@ -622,14 +646,19 @@ function RangeCard({
   );
 }
 
-function RangeHeader({
+export function RangeHeader({
   label,
   primary,
+  unit = "bpm",
+  empty = "No samples yet",
   subtitle,
   loading,
 }: {
   label: string;
   primary: string | null;
+  unit?: string;
+  /** Shown when there's no `primary`. */
+  empty?: string;
   subtitle: string;
   loading: boolean;
 }) {
@@ -655,12 +684,12 @@ function RangeHeader({
               {primary}
             </span>
             <span className="text-[13px]" style={{ color: "var(--fg-muted)" }}>
-              bpm
+              {unit}
             </span>
           </>
         ) : (
           <span className="text-[14px]" style={{ color: "var(--fg-muted)" }}>
-            No samples yet
+            {empty}
           </span>
         )}
       </div>
@@ -846,24 +875,28 @@ function ZoneGradient({
 
 /// Gradient + fade mask the trace and its fill paint with. One set per chart,
 /// ids prefixed so the hour and day charts never share a definition.
-function TraceDefs({
+export function TraceDefs({
   prefix,
   maxHr,
+  gradient,
   padT,
   plotH,
   W,
 }: {
   prefix: string;
   maxHr?: number | null;
+  /** Paints the trace instead of the HR zones. Its id must be `${prefix}Zone`. */
+  gradient?: React.ReactNode;
   padT: number;
   plotH: number;
   W: number;
 }) {
   return (
     <defs>
-      {maxHr ? (
-        <ZoneGradient id={`${prefix}Zone`} maxHr={maxHr} padT={padT} plotH={plotH} />
-      ) : null}
+      {gradient ??
+        (maxHr ? (
+          <ZoneGradient id={`${prefix}Zone`} maxHr={maxHr} padT={padT} plotH={plotH} />
+        ) : null)}
       <linearGradient id={`${prefix}Fade`} x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stopColor="#fff" stopOpacity={0.42} />
         <stop offset="100%" stopColor="#fff" stopOpacity={0} />
@@ -879,16 +912,20 @@ function TraceDefs({
 /// bucket's high keeps the peaks. Breaks wherever the watch went quiet for
 /// longer than `gap`, so a night off the wrist is a gap, not a straight line
 /// pretending to be data.
-function Trace({
+export function Trace({
   pts,
   prefix,
   hasZones,
+  fixedStroke = true,
   bottomY,
   gap,
 }: {
   pts: { x: number; y: number }[];
   prefix: string;
   hasZones: boolean;
+  /** Same line width at any chart size. Off for a smooth gradient, which not
+   * every renderer lines up with a fixed-width stroke. */
+  fixedStroke?: boolean;
   bottomY: number;
   gap: number;
 }) {
@@ -924,7 +961,7 @@ function Trace({
               strokeWidth={1.8}
               strokeLinejoin="round"
               strokeLinecap="round"
-              vectorEffect="non-scaling-stroke"
+              vectorEffect={fixedStroke ? "non-scaling-stroke" : undefined}
             />
           </g>
         );
@@ -967,15 +1004,18 @@ function RestLine({
 
 /// Highest point gets a dot and its number; the newest gets a pulsing dot so
 /// the live end of the day is obvious.
-function TraceMarks({
+export function TraceMarks({
   pts,
   color,
+  format = String,
   live,
   x1,
   x2,
 }: {
   pts: { x: number; y: number; bpm: number }[];
   color: (bpm: number) => string;
+  /** How the peak's number is written. */
+  format?: (v: number) => string;
   live: boolean;
   x1: number;
   x2: number;
@@ -1003,7 +1043,7 @@ function TraceMarks({
         textAnchor="middle"
         fill={color(peak.bpm)}
       >
-        {peak.bpm}
+        {format(peak.bpm)}
       </text>
       {live && (
         <g>
@@ -1045,9 +1085,20 @@ function nearestByX(
   return best;
 }
 
-function ScrubbableChart({
+type Reading = { value: string; unit: string; color: string };
+
+const bpmReading =
+  (maxHr?: number | null) =>
+  ({ bpm }: { bpm: number }): Reading => ({
+    value: String(bpm),
+    unit: "bpm",
+    color: maxHr ? hrZoneColor(bpm, maxHr) : "var(--fg-dim)",
+  });
+
+export function ScrubbableChart<P extends { label: string; xFrac: number }>({
   points,
-  maxHr,
+  describe,
+  hint = "Hold and drag the chart to read a time",
   children,
 }: {
   /**
@@ -1056,9 +1107,11 @@ function ScrubbableChart({
    * 2am sits a fifth of the way in — indexing would put the cursor somewhere
    * the dot isn't.
    */
-  points: { label: string; bpm: number; xFrac: number }[];
-  maxHr?: number | null;
-  children: (marker: { xFrac: number; bpm: number } | null) => React.ReactNode;
+  points: P[];
+  /** The point being read, in words. */
+  describe: (point: P) => Reading;
+  hint?: string;
+  children: (marker: P | null) => React.ReactNode;
 }) {
   const { trackRef, frac, handlers } = useScrub<HTMLDivElement>();
   // The reading stays put after the finger lifts, cleared with the ✕. Letting
@@ -1073,28 +1126,27 @@ function ScrubbableChart({
   }
 
   const idx = liveIdx ?? held;
-  const active = idx != null && idx >= 0 ? points[idx] : null;
-  const dotColor =
-    active && maxHr ? hrZoneColor(active.bpm, maxHr) : "var(--fg-dim)";
+  const active = idx != null && idx >= 0 ? (points[idx] ?? null) : null;
+  const reading = active && describe(active);
 
   return (
     <div className="select-none">
       <div className="h-9 mb-1 flex items-center">
-        {active ? (
+        {active && reading ? (
           <div className="flex items-center gap-2.5">
             <div>
               <div className="flex items-baseline gap-1.5">
                 <span
                   className="text-[22px] font-bold tabular-nums leading-none"
-                  style={{ color: dotColor }}
+                  style={{ color: reading.color }}
                 >
-                  {active.bpm}
+                  {reading.value}
                 </span>
                 <span
                   className="text-[11px] font-medium"
                   style={{ color: "var(--fg-muted)" }}
                 >
-                  bpm
+                  {reading.unit}
                 </span>
               </div>
               <div
@@ -1129,7 +1181,7 @@ function ScrubbableChart({
           </div>
         ) : (
           <span className="text-[11px]" style={{ color: "var(--fg-dim)" }}>
-            {points.length > 0 ? "Hold and drag the chart to read a time" : ""}
+            {points.length > 0 ? hint : ""}
           </span>
         )}
       </div>
@@ -1141,14 +1193,12 @@ function ScrubbableChart({
         data-chart-scrub
         {...handlers}
       >
-        {children(active && idx != null && idx >= 0 ? { xFrac: points[idx].xFrac, bpm: active.bpm } : null)}
-        {idx != null && idx >= 0 && (
+        {children(active)}
+        {active && (
           <div
             className="absolute top-0 bottom-0 pointer-events-none"
             style={{
-              left: `${(PLOT_PAD_L +
-                (points[idx]?.xFrac ?? 0) * (1 - PLOT_PAD_L - PLOT_PAD_R)) *
-                100}%`,
+              left: `${(PLOT_PAD_L + active.xFrac * (1 - PLOT_PAD_L - PLOT_PAD_R)) * 100}%`,
               width: 1.5,
               marginLeft: -0.75,
               background: "var(--fg)",
@@ -1163,7 +1213,7 @@ function ScrubbableChart({
 
 /// "3:11 PM" for a sample instant in the athlete's timezone.
 function fmtClock(d: Date, tz: string): string {
-  return new Intl.DateTimeFormat(undefined, {
+  return zonedFormat(undefined, {
     timeZone: tz,
     hour: "numeric",
     minute: "2-digit",
@@ -1235,7 +1285,7 @@ function HourSvg({
     padL + (offsetMin / totalMin) * plotW + 0.5;
 
   const tickOffsets = [0, 15, 30, 45, 60];
-  const fmt = new Intl.DateTimeFormat(undefined, {
+  const fmt = zonedFormat(undefined, {
     timeZone: tz,
     hour: "numeric",
     minute: "2-digit",
@@ -1293,7 +1343,7 @@ function HourSvg({
   );
 }
 
-function ScrubDot({ x, y }: { x: number; y: number }) {
+export function ScrubDot({ x, y }: { x: number; y: number }) {
   return (
     <circle
       cx={x.toFixed(2)}
@@ -1455,7 +1505,7 @@ function DaySvg({
 
 /// Catmull-Rom through the points, the same curve as the sleep and vitals
 /// trends.
-function curvePath(pts: { x: number; y: number }[], move = true): string {
+export function curvePath(pts: { x: number; y: number }[], move = true): string {
   const f = (n: number) => n.toFixed(2);
   if (pts.length === 0) return "";
   let d = `${move ? "M" : "L"}${f(pts[0].x)},${f(pts[0].y)}`;
@@ -1469,26 +1519,68 @@ function curvePath(pts: { x: number; y: number }[], move = true): string {
   return d;
 }
 
-/// A year of days is too dense to read, so the year view plots one point per
-/// week (by its Monday): the average resting and peak of the days in it.
-function weeklyDays(days: RangeDay[]): RangeDay[] {
-  const groups = new Map<string, RangeDay[]>();
+/// Days gathered into weeks, each named by its Monday, oldest first.
+export function byWeek<D extends { dateKey: string }>(days: D[]): [string, D[]][] {
+  const groups = new Map<string, D[]>();
   for (const d of days) {
-    const [yy, mm, dd] = d.dateKey.split("-").map(Number);
-    const t = Date.UTC(yy, mm - 1, dd);
+    const t = dateOfKey(d.dateKey).getTime();
     const dow = (new Date(t).getUTCDay() + 6) % 7;
     const key = new Date(t - dow * 86_400_000).toISOString().slice(0, 10);
     const g = groups.get(key);
     if (g) g.push(d);
     else groups.set(key, [d]);
   }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+const MONTH_ABBR = [
+  "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec",
+];
+const DAY_ABBR = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+function dateOfKey(k: string): Date {
+  const [yy, mm, dd] = k.split("-").map(Number);
+  return new Date(Date.UTC(yy, mm - 1, dd));
+}
+
+/// "Tue Dec 30", or "Week of Dec 28" on the year view.
+export function rangeDayLabel(dateKey: string, range: Range): string {
+  const d = dateOfKey(dateKey);
+  const date = d.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  return `${range === "Y" ? "Week of" : DAY_ABBR[d.getUTCDay()]} ${date}`;
+}
+
+/// Label cadence: W shows the weekday for every day. M and Y label each
+/// calendar month at the MIDPOINT of its days in the window, so a window
+/// straddling a month boundary doesn't bunch two labels at the left edge.
+export function rangeTicks(dateKeys: string[], range: Range): { index: number; label: string }[] {
+  if (range === "W") {
+    return dateKeys.map((k, index) => ({ index, label: DAY_ABBR[dateOfKey(k).getUTCDay()] }));
+  }
+  const byMonth = new Map<string, number[]>();
+  dateKeys.forEach((k, i) => {
+    const m = k.slice(0, 7);
+    const cur = byMonth.get(m);
+    if (cur) cur.push(i);
+    else byMonth.set(m, [i]);
+  });
+  const minSpan = 3;
+  return [...byMonth]
+    .filter(([, indices]) => indices.length >= minSpan)
+    .map(([month, indices]) => ({
+      index: indices[Math.floor(indices.length / 2)],
+      label: MONTH_ABBR[Number(month.slice(5, 7)) - 1] ?? "",
+    }));
+}
+
+/// A year of days is too dense to read, so the year view plots one point per
+/// week: the average resting and peak of the days in it.
+function weeklyDays(days: RangeDay[]): RangeDay[] {
   const mean = (xs: (number | undefined)[]) => {
     const v = xs.filter((x): x is number => typeof x === "number");
     return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : undefined;
   };
-  return [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([dateKey, g]) => ({
+  return byWeek(days).map(([dateKey, g]) => ({
       dateKey,
       restingHR: mean(g.map((d) => d.restingHR)),
       peakHR: mean(g.map((d) => d.peakHR)),
@@ -1540,37 +1632,7 @@ function RangeSvg({
   };
   const cx = (i: number) => padL + (n <= 1 ? plotW / 2 : (i / (n - 1)) * plotW);
 
-  // Label cadence: W shows the weekday for every day. M and Y label each
-  // calendar month at the MIDPOINT of its days in the window, so a window
-  // straddling a month boundary doesn't bunch two labels at the left edge.
-  const MONTH_ABBR = [
-    "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec",
-  ];
-  const DAY_ABBR = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-  const dateOfKey = (k: string) => {
-    const [yy, mm, dd] = k.split("-").map(Number);
-    return new Date(Date.UTC(yy, mm - 1, dd));
-  };
-  const ticks: { index: number; label: string }[] = [];
-  if (range === "W") {
-    days.forEach((d, i) => {
-      ticks.push({ index: i, label: DAY_ABBR[dateOfKey(d.dateKey).getUTCDay()] });
-    });
-  } else {
-    const byMonth = new Map<string, number[]>();
-    days.forEach((d, i) => {
-      const m = d.dateKey.slice(0, 7);
-      const cur = byMonth.get(m);
-      if (cur) cur.push(i);
-      else byMonth.set(m, [i]);
-    });
-    const minSpan = 3;
-    for (const [month, indices] of byMonth) {
-      if (indices.length < minSpan) continue;
-      const midIdx = indices[Math.floor(indices.length / 2)];
-      ticks.push({ index: midIdx, label: MONTH_ABBR[Number(month.slice(5, 7)) - 1] ?? "" });
-    }
-  }
+  const ticks = rangeTicks(days.map((d) => d.dateKey), range);
 
   const peak = days.flatMap((d, i) =>
     typeof d.peakHR === "number" ? [{ x: cx(i), y: yFor(d.peakHR) }] : [],
@@ -1608,12 +1670,7 @@ function RangeSvg({
         {active ? (
           <div className="flex items-center gap-3 tabular-nums">
             <p className="text-[12px]" style={{ color: "var(--fg-muted)" }}>
-              {range === "Y" ? "Week of " : `${DAY_ABBR[dateOfKey(active.dateKey).getUTCDay()]} `}
-              {dateOfKey(active.dateKey).toLocaleDateString(undefined, {
-                month: "short",
-                day: "numeric",
-                timeZone: "UTC",
-              })}
+              {rangeDayLabel(active.dateKey, range)}
             </p>
             {typeof active.peakHR === "number" && (
               <p className="text-[13px]">

@@ -12,25 +12,22 @@ import { loadGlance } from "@/lib/glance";
 
 export const PR_LIME = "#a3e635";
 
-// The Today card. It opens with the day's glance (readiness gauge + Macros /
-// Activity tiles), so readiness shows exactly once. A fresh PR sits above the
-// cycle card as a slim strip (FeedPRs) rather than here.
+// The Today card. It opens with the day's glance (the Recovery dial over the
+// Macros / Stress / Activity subdials), so readiness shows exactly once. A
+// fresh PR sits above the cycle card as a slim strip (FeedPRs) rather than here.
 export default async function FeedTop({ userId }: { userId: string }) {
   const [plan, phase, glance] = await Promise.all([
     loadTodayPlan(userId),
     loadPhase(userId).catch(() => null),
     loadGlance(userId).catch(() => null),
   ]);
-  const deload = !!phase?.state.isDeloadWeek;
-  const deloadPct = phase?.config.deloadReductionPct ?? 40;
 
   return (
     <TodayCard
       plan={plan}
       phase={phase}
-      deload={deload}
-      deloadPct={deloadPct}
-      compact={false}
+      deload={!!phase?.state.isDeloadWeek}
+      deloadPct={phase?.config.deloadReductionPct ?? 40}
       recovery={glance?.recovery ?? null}
       activity={glance?.activity ?? null}
     />
@@ -50,7 +47,6 @@ function TodayCard({
   phase,
   deload,
   deloadPct,
-  compact,
   recovery,
   activity,
 }: {
@@ -59,38 +55,43 @@ function TodayCard({
   phase: ResolvedBlock | null;
   deload: boolean;
   deloadPct: number;
-  compact: boolean;
   recovery: RecoveryGlance | null;
   activity: ActivityGlance | null;
 }) {
   const done = plan.doneToday;
   const rest = plan.restDay;
+  const written = done ? null : plan.coachPlan;
   // On a rest day the rotation's next split isn't "up"; it only backs the
   // optional train-anyway link.
   const next = rest ? null : plan.next;
   const chips = phase ? phaseChips(phase) : null;
   const eyebrow = done ? "Done today" : rest ? `Today · ${plan.dayLabel}` : deload ? `Deload · ${plan.dayLabel}` : "Today's session";
   const title = done
-    ? `${done.title}`
+    ? done.title
     : rest
       ? "Rest day"
       : next
-      ? `${next.label} day`
-      : "Your call today";
+        ? `${next.label} day`
+        : (written?.title ?? "Your call today");
+  // Numbers only for a session that exists: the one logged, or the one the
+  // coach has written. Quoting the last session of the split here is how the
+  // card came to promise 7 lifts and 75 min for a 4-lift, 55-min plan.
   const meta = done
     ? [`${done.lifts} lifts`, done.minutes ? `${done.minutes} min` : null]
-    : rest
-      ? [`${rest.daysTrained}/${rest.goal} days this week`, "Goal hit"]
-      : next
-      ? [`${next.lifts} lifts`, next.minutes ? `~${next.minutes} min` : null]
-      : [];
-  // Start opens the coach with the ask already sent, so the session the
-  // athlete does is the coach's prescription — warm-up, loads, rest — and not
-  // a copy of the last session of that split.
+    : written
+      ? [`${written.lifts} lifts`, `${written.sets} sets`, written.duration]
+      : rest
+        ? [`${rest.daysTrained}/${rest.goal} days this week`, "Goal hit"]
+        : [];
+  // With a plan written, Start opens that plan. Without one it opens the coach
+  // with the ask already sent, so the session is the coach's prescription —
+  // warm-up, loads, rest — and not a copy of the last session of that split.
   const ask = next
     ? `Plan today's ${next.label} workout for me${deload ? " — it's a deload week" : ""}. Include the warm-up.`
     : "Plan a workout for me today. Include the warm-up.";
-  const href = `/?coach=1&ask=${encodeURIComponent(ask)}`;
+  const href = written
+    ? `/?coach=1&plan=${written.writtenAt}`
+    : `/?coach=1&ask=${encodeURIComponent(ask)}`;
   const cta = next ? `Start ${next.label} day` : "Start a session";
   // A deload overrides the readiness advice: however good the numbers look,
   // this is not the week to push.
@@ -106,8 +107,8 @@ function TodayCard({
   );
   const [metaMain, ...metaRest] = meta.filter((m): m is string => !!m);
 
-  // Rings and the coach's line on top (DailyGlance), then today's session as
-  // one panel: eyebrow and title with lifts/time beside it, the block's
+  // Dials and the coach's line on top (DailyGlance), then today's session as
+  // one panel: eyebrow and title with lifts/sets/time beside it, the block's
   // reps / effort / rest as three chips, and the button.
   return (
     <DailyGlance
@@ -150,7 +151,7 @@ function TodayCard({
               </p>
               <h2
                 className="font-black leading-none mt-1.5 truncate"
-                style={{ fontSize: compact ? 22 : 28, letterSpacing: "-0.035em" }}
+                style={{ fontSize: 28, letterSpacing: "-0.035em" }}
               >
                 {title}
               </h2>
@@ -192,7 +193,7 @@ function TodayCard({
         ) : !done && (
           <Link
             href={href}
-            className={`mt-3 ${compact ? "min-h-[46px] text-[14px]" : "min-h-[56px] text-[16px]"} rounded-[17px] flex items-center justify-center gap-2 font-extrabold active:scale-[0.99] transition-transform`}
+            className="mt-3 min-h-[56px] text-[16px] rounded-[17px] flex items-center justify-center gap-2 font-extrabold active:scale-[0.99] transition-transform"
             style={{
               background: "linear-gradient(160deg, #4ade80, #16a34a)",
               color: "#052e14",

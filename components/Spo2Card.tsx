@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { nightLabel } from "@/lib/lastNight";
 
 type Spo2Response = {
   connected: boolean;
@@ -22,11 +23,12 @@ const FLAG_META: Record<string, { color: string; text: string }> = {
   },
 };
 
-/// Last night's blood-oxygen (SpO2) on the recovery page. Fetches live from
-/// Google Health (the recovery snapshot doesn't persist SpO2). Renders nothing
-/// until there's at least one night of data, so it stays invisible for users
-/// who don't wear a tracker that reports SpO2.
-export default function Spo2Card({ href }: { href?: string }) {
+/// The latest night's blood-oxygen (SpO2) on the recovery page, dated when it
+/// isn't last night's. Fetches live from Google Health (the recovery snapshot
+/// doesn't persist SpO2). Renders nothing until there's at least one night of
+/// data, so it stays invisible for users who don't wear a tracker that reports
+/// SpO2.
+export default function Spo2Card({ href, todayKey }: { href?: string; todayKey: string }) {
   const [data, setData] = useState<Spo2Response | null>(null);
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export default function Spo2Card({ href }: { href?: string }) {
               className="text-[12px] ml-2 font-normal"
               style={{ color: "var(--fg-dim)" }}
             >
-              avg overnight
+              {last.date >= todayKey ? "avg overnight" : `avg, night of ${nightLabel(last.date)}`}
             </span>
           </p>
           <p

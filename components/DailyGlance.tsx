@@ -5,13 +5,18 @@ import Link from "next/link";
 import { type NutritionResponse, RATING_COLOR } from "@/components/FuelDetail";
 import { MACRO, MACRO_FROM, MACRO_TO } from "@/lib/macroColor";
 import { lerpHex } from "@/components/TickGauge";
+import { levelOf } from "@/lib/stress";
+import { LEVEL_LABEL, stressColor } from "@/lib/stressColor";
+import { useStress, type StressState } from "@/lib/useStress";
 
 export type RecoveryGlance = {
   score: number;
   color: string;
   label: string; // e.g. "Moderate"
   sub: string; // e.g. "Train as planned"
-  sleepLabel: string | null;
+  sleepLabel: string | null; // last night's only
+  /// Set when last night has no sleep: which night the score used instead.
+  sleepNote: string | null;
   drivers: string[];
 };
 export type ActivityGlance = {
@@ -20,6 +25,9 @@ export type ActivityGlance = {
   moveCal: number;
   rows: { label: string; value: number; goal: number; unit: string; color: string; done: boolean }[];
 };
+
+const BIG = 150;
+const SMALL = 78;
 
 /// One ring, drawn as a dial of ticks: lit up to the reading, each lit tick
 /// tinted along its page's colour (Recovery runs red→green like its page's
@@ -57,18 +65,25 @@ function Ring({
   const n = big ? 60 : 36;
   const c = size / 2;
   const rOut = c - 2;
-  const rIn = rOut - (big ? 14 : 8);
+  const rIn = rOut - (big ? 14 : 9);
   const lit = Math.round((Math.max(0, Math.min(100, pct)) / 100) * n);
+  // Rounded: server and browser trig can differ in the last digits.
+  const r2 = (v: number) => Math.round(v * 100) / 100;
   const tick = (i: number) => {
     const a = ((-90 + (i / n) * 360) * Math.PI) / 180;
-    return { x1: c + rIn * Math.cos(a), y1: c + rIn * Math.sin(a), x2: c + rOut * Math.cos(a), y2: c + rOut * Math.sin(a) };
+    return {
+      x1: r2(c + rIn * Math.cos(a)),
+      y1: r2(c + rIn * Math.sin(a)),
+      x2: r2(c + rOut * Math.cos(a)),
+      y2: r2(c + rOut * Math.sin(a)),
+    };
   };
-  const w = big ? 2.4 : 1.7;
+  const w = big ? 2.4 : 1.8;
   return (
     <Link
       href={href}
       aria-label={ariaLabel}
-      className={`flex flex-col items-center active:scale-[0.97] transition-transform ${big ? "gap-1.5" : "gap-2 w-[86px]"}`}
+      className={`flex flex-col items-center active:scale-[0.97] transition-transform ${big ? "gap-1.5" : "gap-2 min-w-0"}`}
     >
       <span className="relative block" style={{ width: size, height: size }}>
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
@@ -77,7 +92,7 @@ function Ring({
           )}
           <g style={{ filter: `drop-shadow(0 0 ${big ? 5 : 3}px ${glow})` }}>
             {Array.from({ length: lit }, (_, i) => (
-              <line key={i} {...tick(i)} stroke={tint(n > 1 ? i / (n - 1) : 1)} strokeWidth={w} strokeLinecap="round" />
+              <line key={i} {...tick(i)} stroke={tint(i / (n - 1))} strokeWidth={w} strokeLinecap="round" />
             ))}
           </g>
           {big && <circle cx={c} cy={c} r={rIn - 7} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth={1} />}
@@ -126,12 +141,66 @@ const recoveryTint = (score: number | null) => {
   const hue = Math.round((Math.max(0, Math.min(100, score ?? 0)) / 100) * 130);
   return (t: number) => `hsl(${hue} 78% ${Math.round(38 + t * 22)}%)`;
 };
+/// Stress is the exception: a tick's place on the dial IS a stress score, so
+/// each takes the colour of that score, and the ring warms from green to red
+/// as it fills.
+const stressTint = (t: number) => stressColor(t * 3);
 const ACTIVITY_RING = "#38bdf8";
 
-/// The Today card: the training block on top, then three rings — Macros,
-/// Recovery (big, centre) and Activity — the coach's line under them, and
-/// today's session as a panel at the bottom. Recovery and activity come
-/// server-side as props; fuel is fetched client-side from the shared endpoint.
+type Dial = {
+  href: string;
+  ariaLabel: string;
+  pct: number;
+  center: string;
+  glow: string;
+  note?: string;
+  noteColor?: string;
+};
+
+/// The stress dial for whatever state the reading is in. With nothing to show
+/// it's an unlit ring that says why, and opens the page that fixes it.
+function stressDial(state: StressState): Dial {
+  const empty = (note: string | undefined, href = "/stress", noteColor?: string): Dial => ({
+    href,
+    ariaLabel: `Stress${note ? `: ${note}` : ""}. Open stress`,
+    pct: 0,
+    center: "—",
+    glow: "transparent",
+    note,
+    noteColor,
+  });
+  switch (state.status) {
+    case "loading":
+      return empty(undefined);
+    case "disconnected":
+      return empty("Connect", "/health", "var(--accent)");
+    case "reconnect":
+      return empty("Reconnect", "/health", "var(--accent)");
+    case "error":
+      return empty("Unavailable");
+  }
+  const { summary } = state.day;
+  // The latest reading, or the day's average once that's over 45 minutes old.
+  const score = summary?.now?.score ?? summary?.avg;
+  if (score == null) return empty("No data yet");
+  const level = LEVEL_LABEL[levelOf(score)];
+  const averaged = !summary?.now;
+  return {
+    href: "/stress",
+    ariaLabel: `Stress ${score.toFixed(1)} of 3, ${level}${averaged ? ", average today" : ""}. Open stress`,
+    pct: (score / 3) * 100,
+    center: score.toFixed(1),
+    glow: stressColor(score),
+    note: averaged ? `${level} · avg` : level,
+    noteColor: stressColor(score),
+  };
+}
+
+/// The Today card: the training block on top, then the dials (Recovery big and
+/// centred, with Macros, Stress and Activity as three subdials under it), the
+/// coach's line, and today's session as a panel at the bottom. Recovery and
+/// activity come server-side as props; fuel and stress are fetched client-side,
+/// so a slow Google Health read never holds up the card.
 export default function DailyGlance({
   recovery,
   activity,
@@ -149,6 +218,7 @@ export default function DailyGlance({
   children: ReactNode;
 }) {
   const [fuel, setFuel] = useState<NutritionResponse | null>(null);
+  const stress = stressDial(useStress().state);
 
   // Stale-while-revalidate: paint the last cached Fuel value instantly (the
   // live call is slow, so re-fetching on every page open made this ring
@@ -237,24 +307,15 @@ export default function DailyGlance({
       }}
     >
       {top}
-      <div className={`flex items-end justify-between px-0.5 ${top ? "mt-3.5" : ""}`}>
-        <Ring
-          href={macros.href}
-          ariaLabel={fuelLogged ? `Macros ${macros.center}. Open Fuel` : "Macros — nothing logged yet. Log a meal"}
-          size={66}
-          pct={macros.pct}
-          tint={macroTint}
-          glow={MACRO}
-          center={macros.center}
-          centerSize={15}
-          label="Macros"
-          note={macros.note}
-          noteColor={macros.noteColor}
-        />
+      <div className={`flex flex-col items-center ${top ? "mt-3.5" : ""}`}>
         <Ring
           href="/recovery"
-          ariaLabel={r ? `Recovery ${r.score}, ${r.label}. Open recovery` : "Open recovery"}
-          size={150}
+          ariaLabel={
+            r
+              ? `Recovery ${r.score}, ${r.label}.${r.sleepNote ? ` ${r.sleepNote}.` : ""} Open recovery`
+              : "Open recovery"
+          }
+          size={BIG}
           pct={r?.score ?? 0}
           tint={recoveryTint(r?.score ?? null)}
           glow={glow}
@@ -262,16 +323,37 @@ export default function DailyGlance({
           centerSize={46}
           caption={r?.label}
           label="Recovery"
+          note={r?.sleepNote ?? undefined}
         />
+      </div>
+      {/* Stress hangs a little lower than its neighbours, like the bottom
+          subdial of a watch. */}
+      <div className="grid grid-cols-3 items-start mt-2.5 pb-3">
+        <Ring
+          href={macros.href}
+          ariaLabel={fuelLogged ? `Macros ${macros.center}. Open Fuel` : "Macros — nothing logged yet. Log a meal"}
+          size={SMALL}
+          pct={macros.pct}
+          tint={macroTint}
+          glow={MACRO}
+          center={macros.center}
+          centerSize={17}
+          label="Macros"
+          note={macros.note}
+          noteColor={macros.noteColor}
+        />
+        <div className="translate-y-3 min-w-0">
+          <Ring {...stress} size={SMALL} tint={stressTint} centerSize={19} label="Stress" />
+        </div>
         <Ring
           href="/activity"
           ariaLabel={activity ? `Activity ${activity.pct}%. Open activity` : "Open activity"}
-          size={66}
+          size={SMALL}
           pct={activity?.pct ?? 0}
           tint={activityTint}
           glow={ACTIVITY_RING}
           center={activity ? `${activity.pct}%` : "—"}
-          centerSize={15}
+          centerSize={17}
           label="Activity"
           note={activity ? `${activity.moveCal.toLocaleString()} cal` : undefined}
           noteColor="#7dd3fc"

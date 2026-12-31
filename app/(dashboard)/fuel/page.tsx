@@ -9,6 +9,7 @@ import FoodLogToday from "@/components/FoodLogToday";
 import { listDailyIntake, listFoodLog, listRecentMeals, loggedMealIds, mealNamesFor } from "@/lib/foodLog";
 import { cleanMealPrefs } from "@/lib/mealPrefs";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export default async function FuelPage() {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { timezone: true, mealPrefs: true } });
   const prefs = cleanMealPrefs(user?.mealPrefs);
   const tz = user?.timezone || "UTC";
-  const today = new Intl.DateTimeFormat("en-CA", {
+  const today = zonedFormat("en-CA", {
     timeZone: tz,
     year: "numeric",
     month: "2-digit",

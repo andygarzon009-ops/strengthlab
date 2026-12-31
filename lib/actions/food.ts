@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireAuth } from "@/lib/session";
 import { MEALS, mealSig, type Meal } from "@/lib/meals";
+import { zonedFormat } from "@/lib/zone";
 
 type SaveItem = {
   name: string;
@@ -33,7 +34,7 @@ export async function saveFoodItems(input: {
 }) {
   const userId = await requireAuth();
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } });
-  const localDate = new Intl.DateTimeFormat("en-CA", {
+  const localDate = zonedFormat("en-CA", {
     timeZone: user?.timezone || "UTC",
     year: "numeric",
     month: "2-digit",

@@ -902,6 +902,90 @@ export async function getActiveEnergyByDay(
   return byDay;
 }
 
+export type MovementSample = {
+  start: Date;
+  end: Date;
+  /// Which device counted it. A phone and a watch both report the same walk,
+  /// so amounts from different sources must not be added together.
+  source: string;
+  steps?: number;
+  kcal?: number;
+};
+
+/// When the athlete was moving, for telling a raised heart rate from walking
+/// apart from stress. Steps first, active energy (per-minute) if steps aren't
+/// there; both sit under the activity_and_fitness scope already granted.
+///
+/// Filtered by instant, not by civil time: civil times are in whatever offset
+/// the watch's phone was on, which isn't always the athlete's saved timezone.
+///
+/// Null means unknown, which is not the same as "didn't move" (the watch sends
+/// zeroes for that): the caller is stricter about what it calls stress when
+/// this is null.
+export async function listMovement(
+  userId: string,
+  startISO: string,
+  endISO: string,
+): Promise<MovementSample[] | null> {
+  const sources = [
+    { path: "steps", filter: "steps", field: "steps", value: "count", as: "steps" },
+    {
+      path: "active-energy-burned",
+      filter: "active_energy_burned",
+      field: "activeEnergyBurned",
+      value: "kcal",
+      as: "kcal",
+    },
+  ] as const;
+
+  for (const src of sources) {
+    const filter =
+      `${src.filter}.interval.start_time >= "${startISO}"` +
+      ` AND ${src.filter}.interval.start_time < "${endISO}"`;
+    const base =
+      `/users/me/dataTypes/${src.path}/dataPoints?pageSize=1000&filter=` +
+      encodeURIComponent(filter);
+    const out: MovementSample[] = [];
+    let seen = false;
+    try {
+      let pageToken: string | undefined;
+      let pages = 0;
+      do {
+        const path: string = pageToken
+          ? `${base}&pageToken=${encodeURIComponent(pageToken)}`
+          : base;
+        const data = (await healthFetch(userId, path)) as {
+          dataPoints?: Record<string, unknown>[];
+          nextPageToken?: string;
+        };
+        for (const p of data.dataPoints ?? []) {
+          const v = p[src.field] as
+            | ({ interval?: { startTime?: string; endTime?: string } } & Record<string, unknown>)
+            | undefined;
+          const amount = Number(v?.[src.value]);
+          const start = new Date(v?.interval?.startTime ?? NaN);
+          const end = new Date(v?.interval?.endTime ?? NaN);
+          if (Number.isNaN(amount) || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
+          seen = true;
+          if (amount <= 0) continue;
+          const source = (p.dataSource as { platform?: string } | undefined)?.platform ?? "";
+          out.push({ start, end, source, [src.as]: amount });
+        }
+        pageToken = data.nextPageToken;
+        pages++;
+      } while (pageToken && pages < 10);
+    } catch (e) {
+      if (e instanceof HealthReauthRequiredError) throw e;
+      // This type isn't available for the account, or Google is having a
+      // moment: try the next one.
+      console.warn(`[movement] ${src.path} unavailable:`, e instanceof HealthApiError ? e.status : e);
+      continue;
+    }
+    if (seen) return out;
+  }
+  return null;
+}
+
 export async function listHeartRateBetween(
   userId: string,
   startISO: string,
