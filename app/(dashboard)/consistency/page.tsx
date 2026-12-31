@@ -3,6 +3,7 @@ import { format, subDays, differenceInDays } from "date-fns";
 import Anthropic from "@anthropic-ai/sdk";
 import { requireAuth } from "@/lib/session";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import {
   shapeForType,
   labelForType,
@@ -136,7 +137,7 @@ export default async function ConsistencyDetailPage() {
   const tz = user?.timezone ?? "UTC";
 
   const dayKey = (d: Date) =>
-    new Intl.DateTimeFormat("en-CA", {
+    zonedFormat("en-CA", {
       timeZone: tz,
       year: "numeric",
       month: "2-digit",
@@ -730,7 +731,7 @@ Rules:
 
 function dowInTz(d: Date, tz: string): number {
   // Returns JS-style weekday (0 = Sun … 6 = Sat) in the user's tz.
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = zonedFormat("en-US", {
     timeZone: tz,
     weekday: "short",
   }).formatToParts(d);

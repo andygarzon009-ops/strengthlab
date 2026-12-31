@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import { requireAuth } from "@/lib/session";
 import Link from "next/link";
 import WeeklyRecap from "@/components/WeeklyRecap";
@@ -26,7 +27,7 @@ export default async function FeedPage() {
   const tz = currentUser?.timezone || "UTC";
   const now = new Date();
   const part = (o: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat("en-US", { timeZone: tz, ...o }).format(now);
+    zonedFormat("en-US", { timeZone: tz, ...o }).format(now);
   const weekdayLong = part({ weekday: "long" }).toUpperCase();
   const firstName = currentUser?.name?.split(" ")[0] ?? "Athlete";
   const monthDay = part({ month: "short", day: "numeric" }).toUpperCase();
@@ -36,14 +37,14 @@ export default async function FeedPage() {
 
   return (
     <PullToRefresh>
-    <div className="relative isolate max-w-lg lg:max-w-5xl mx-auto px-4 lg:px-8 pt-8">
+    <div className="relative isolate max-w-lg mx-auto px-4 pt-8">
       {/* Name and today's date over the wordmark; notifications on the
           right. New workouts and meals start from the + in the bottom bar. */}
       <div className="flex items-center justify-between mb-5">
         <div className="min-w-0">
-          <p className="text-[12px] font-bold truncate" style={{ letterSpacing: "0.1em" }}>
+          <p className="text-[11px] font-bold truncate" style={{ letterSpacing: "0.14em" }}>
             <span style={{ color: "var(--accent)" }}>{firstName.toUpperCase()}</span>
-            <span style={{ color: "var(--fg-muted)" }}> · {weekdayLong} · {monthDay}</span>
+            <span style={{ color: "var(--fg-dim)" }}> · {weekdayLong} · {monthDay}</span>
           </p>
           <div className="mt-1.5">
             <Wordmark size={30} />
@@ -61,53 +62,33 @@ export default async function FeedPage() {
       <Suspense fallback={null}>
         <PendingInvites userId={userId} />
       </Suspense>
-      {/* Today's workout is the first thing on every screen. On a phone it's
-          one column, in the order the `order-*` classes give: today, stress and
-          heart rate, the week, new PRs, recent sessions, crew. On a desktop the
-          two wrappers become real columns, so a short card never leaves a hole
-          beside a tall one. */}
-      <div className="flex flex-col lg:grid lg:grid-cols-[1.15fr_1fr] lg:gap-6 lg:items-start">
-        <div className="contents lg:block lg:min-w-0">
-          <div className="order-1">
-            <Suspense fallback={<CardSkeleton height={380} />}>
-              <FeedTop userId={userId} />
-            </Suspense>
-          </div>
-          <div className="order-6">
-            <Suspense fallback={<FeedListSkeleton />}>
-              <FeedList userId={userId} tz={tz} />
-            </Suspense>
-          </div>
-        </div>
-        <div className="contents lg:block lg:min-w-0">
-          <div className="order-2">
-            <Suspense fallback={<CardSkeleton height={156} />}>
-              <HeartRateCard userId={userId} />
-            </Suspense>
-          </div>
-          {/* Only for athletes who made hip flexors a priority, when one is due. */}
-          <div className="order-3">
-            <Suspense fallback={null}>
-              <HipRoutineCard userId={userId} />
-            </Suspense>
-          </div>
-          <div className="order-4">
-            <Suspense fallback={<CardSkeleton height={380} />}>
-              <WeeklyRecap userId={userId} />
-            </Suspense>
-          </div>
-          <div className="order-5">
-            <Suspense fallback={null}>
-              <FeedPRs userId={userId} />
-            </Suspense>
-          </div>
-          <div className="order-7 mt-4 lg:mt-0">
-            <Suspense fallback={null}>
-              <CrewPulse userId={userId} />
-            </Suspense>
-          </div>
-        </div>
-      </div>
+      {/* A fresh PR leads for 48 h as a slim strip, then Today (training
+          block, recovery, Macros / Stress / Activity), then This week (days,
+          stats, muscle recovery), with heart rate as its own card just above
+          it. */}
+      <Suspense fallback={null}>
+        <FeedPRs userId={userId} />
+      </Suspense>
+      <Suspense fallback={<CardSkeleton height={400} />}>
+        <FeedTop userId={userId} />
+      </Suspense>
+      {/* Only for athletes who made hip flexors a priority, when one is due. */}
+      <Suspense fallback={null}>
+        <HipRoutineCard userId={userId} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <HeartRateCard userId={userId} />
+      </Suspense>
+      <Suspense fallback={<CardSkeleton height={300} />}>
+        <WeeklyRecap userId={userId} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <CrewPulse userId={userId} />
+      </Suspense>
+
+      <Suspense fallback={<FeedListSkeleton />}>
+        <FeedList userId={userId} tz={tz} />
+      </Suspense>
     </div>
     </PullToRefresh>
   );
@@ -116,7 +97,6 @@ export default async function FeedPage() {
 /// The workout feed itself — the heaviest query (workouts × exercises × sets ×
 /// reactions × comments). Isolated in its own async component so it streams in
 /// behind a skeleton rather than blocking the page shell.
-/// Only the last few: the Log has every session.
 async function FeedList({ userId, tz }: { userId: string; tz: string }) {
   const workouts = await prisma.workout.findMany({
     where: { userId },
@@ -142,7 +122,7 @@ async function FeedList({ userId, tz }: { userId: string; tz: string }) {
     },
     // `date` is a day, not a time, so two sessions on one day tie on it.
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-    take: 3,
+    take: 20,
   });
 
   if (workouts.length === 0) {
@@ -191,12 +171,12 @@ async function FeedList({ userId, tz }: { userId: string; tz: string }) {
 
   return (
     <>
-      <div className="flex items-baseline justify-between mt-4 mb-2.5 px-0.5">
-        <h2 className="text-[15px] font-bold">Recent sessions</h2>
-        <Link href="/history" className="py-1 text-[13px] font-semibold" style={{ color: "var(--accent)" }}>
-          See all in Log ›
-        </Link>
-      </div>
+      <h2
+        className="label text-[11px] mt-5 mb-2.5 px-0.5"
+        style={{ color: "var(--fg-dim)" }}
+      >
+        Your sessions
+      </h2>
       <div className="space-y-3">
         {workouts.map((workout) => (
           <FeedWorkoutCard

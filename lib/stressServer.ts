@@ -7,9 +7,10 @@ import { getCachedSessions } from "@/lib/fitbitDetect";
 import { listHeartRateBetween, listMovement } from "@/lib/googleHealth";
 import { ageFromBirthDate, estimateMaxHr } from "@/lib/hrZones";
 import { localHour } from "@/lib/inactivityNudge";
-import { localDayRange, localDayStart, shiftDateKey } from "@/lib/localDay";
+import { localDayRange, localDayStart, shiftDateKey, tzOffsetMinutes } from "@/lib/localDay";
 import { notify } from "@/lib/notify";
 import {
+  calmLevel,
   findSpikes,
   learnedCalm,
   spikeMessage,
@@ -42,7 +43,7 @@ const DEFAULT_WAKE_MIN = 7 * 60;
 /// what led into it, short enough to be a couple of requests.
 const ALERT_LOOKBACK_MS = 3 * HOUR;
 
-type Night = { startUtc?: string; endUtc?: string; offsetSec?: number };
+type Night = { startUtc?: string; endUtc?: string };
 
 type Context = {
   tz: string;
@@ -96,7 +97,10 @@ async function loadContext(userId: string): Promise<Context | null> {
     hrvMs: account.hrvMs,
     hrvBaselineMs: account.hrvBaselineMs,
     sleepNightKey: account.sleepNightKey,
-    nights: summary ? [...history, summary] : history,
+    // Last night is usually in the history as well.
+    nights: summary
+      ? [...history.filter((n) => n.endUtc !== summary.endUtc), summary]
+      : history,
     calmDays,
   };
 }
@@ -114,7 +118,9 @@ function sleepWindows(ctx: Context, dateKey: string): TimeWindow[] {
     if (Number.isNaN(start) || Number.isNaN(end)) continue;
     windows.push({ start, end });
     if (formatDateKey(new Date(end), ctx.tz) === dateKey) haveNight = true;
-    const local = new Date(end + (n.offsetSec ?? 0) * 1000);
+    // On the athlete's clock, like the midnight it's added to below. The
+    // night's own offset is wherever the phone was, which differs after travel.
+    const local = new Date(end + tzOffsetMinutes(ctx.tz, new Date(end)) * MIN);
     wakeMins.push(local.getUTCHours() * 60 + local.getUTCMinutes());
   }
   if (!haveNight) {
@@ -172,18 +178,13 @@ async function exerciseWindows(
 }
 
 const cachedMovement = unstable_cache(
-  async (userId: string, startCivil: string, endCivil: string) => {
-    const points = await listMovement(userId, startCivil, endCivil);
+  async (userId: string, startISO: string, endISO: string) => {
+    const points = await listMovement(userId, startISO, endISO);
     return (
-      points?.map((p) => ({
-        start: p.start.getTime(),
-        end: p.end.getTime(),
-        steps: p.steps,
-        kcal: p.kcal,
-      })) ?? null
+      points?.map((p) => ({ ...p, start: p.start.getTime(), end: p.end.getTime() })) ?? null
     );
   },
-  ["stress-movement-v1"],
+  ["stress-movement-v2"],
   { revalidate: 300 },
 );
 
@@ -191,10 +192,10 @@ const cachedMovement = unstable_cache(
 /// bar for calling something a spike.
 function loadMovement(
   userId: string,
-  startCivil: string,
-  endCivil: string,
+  startISO: string,
+  endISO: string,
 ): Promise<MovementPoint[] | null> {
-  return cachedMovement(userId, startCivil, endCivil).catch(() => null);
+  return cachedMovement(userId, startISO, endISO).catch(() => null);
 }
 
 type Analysis = {
@@ -203,6 +204,20 @@ type Analysis = {
   spikes: StressSpike[];
   restHr: number;
   movementKnown: boolean;
+  basis: StressBasis;
+};
+
+/// What a day was scored against. Only scripts/stress-check.ts reads it.
+type StressBasis = {
+  restHr: number;
+  maxHr: number;
+  calm: number;
+  /// Null while there aren't enough days on record to learn it.
+  learnedCalm: number | null;
+  hrvRatio: number | null;
+  exercise: TimeWindow[];
+  sleep: TimeWindow[];
+  movement: MovementPoint[] | null;
 };
 
 async function analyse(
@@ -232,19 +247,22 @@ async function analyse(
     hrv = day?.hrvMs ?? null;
   }
 
+  // Learned from the days before this one, so a day can't set its own bar.
+  const calmHr = learnedCalm(
+    ctx.calmDays.filter((d) => d.dateKey < dateKey).slice(0, 14).map((d) => d.calmHr),
+  );
+  const hrvRatio = hrv != null && ctx.hrvBaselineMs ? hrv / ctx.hrvBaselineMs : null;
+  const sleep = sleepWindows(ctx, dateKey);
   const buckets = stressBuckets({
     range,
     now,
     samples,
     restHr,
     maxHr: ctx.maxHr,
-    // Learned from the days before this one, so a day can't set its own bar.
-    calmHr: learnedCalm(
-      ctx.calmDays.filter((d) => d.dateKey < dateKey).slice(0, 14).map((d) => d.calmHr),
-    ),
-    hrvRatio: hrv != null && ctx.hrvBaselineMs ? hrv / ctx.hrvBaselineMs : null,
+    calmHr,
+    hrvRatio,
     exercise,
-    sleep: sleepWindows(ctx, dateKey),
+    sleep,
     movement,
   });
   const movementKnown = movement != null;
@@ -254,6 +272,16 @@ async function analyse(
     spikes: findSpikes(buckets, { now, movementKnown }),
     restHr,
     movementKnown,
+    basis: {
+      restHr,
+      maxHr: ctx.maxHr,
+      calm: calmLevel(restHr, calmHr),
+      learnedCalm: calmHr,
+      hrvRatio,
+      exercise,
+      sleep,
+      movement,
+    },
   };
 }
 
@@ -267,25 +295,38 @@ export type StressDayData = {
   spikes: StressSpike[];
 };
 
-async function computeDay(userId: string, ctx: Context, dateKey: string): Promise<StressDayData> {
+async function computeDay(
+  userId: string,
+  ctx: Context,
+  dateKey: string,
+): Promise<{ day: StressDayData; basis: StressBasis | null }> {
   const { start, end } = localDayRange(dateKey, ctx.tz);
   const range = { start: start.getTime(), end: end.getTime() };
   const [raw, movement, exercise] = await Promise.all([
     loadDayHeartRate(userId, dateKey, ctx.tz),
-    loadMovement(userId, `${dateKey}T00:00:00`, `${shiftDateKey(dateKey, 1)}T00:00:00`),
+    loadMovement(userId, start.toISOString(), end.toISOString()),
     exerciseWindows(userId, range, false),
   ]);
   const samples = raw.map((s) => ({ t: Date.parse(s.t), bpm: s.bpm }));
   const a = await analyse(userId, ctx, dateKey, range, samples, movement, exercise.windows);
   return {
-    dateKey,
-    tz: ctx.tz,
-    range,
-    restHr: a?.restHr ?? null,
-    buckets: a?.buckets ?? [],
-    summary: a?.summary ?? null,
-    spikes: a?.spikes ?? [],
+    day: {
+      dateKey,
+      tz: ctx.tz,
+      range,
+      restHr: a?.restHr ?? null,
+      buckets: a?.buckets ?? [],
+      summary: a?.summary ?? null,
+      spikes: a?.spikes ?? [],
+    },
+    basis: a?.basis ?? null,
   };
+}
+
+/// A day with its workings, nothing saved. For scripts/stress-check.ts.
+export async function inspectStressDay(userId: string, dateKey: string) {
+  const ctx = await loadContext(userId);
+  return ctx ? computeDay(userId, ctx, dateKey) : null;
 }
 
 /// One day's stress for the athlete, or null with no watch connected. Throws
@@ -296,7 +337,7 @@ export async function loadStressDay(
 ): Promise<StressDayData | null> {
   const ctx = await loadContext(userId);
   if (!ctx) return null;
-  return computeDay(userId, ctx, dateKey ?? formatDateKey(new Date(), ctx.tz));
+  return (await computeDay(userId, ctx, dateKey ?? formatDateKey(new Date(), ctx.tz))).day;
 }
 
 export async function saveStressDay(userId: string, day: StressDayData): Promise<void> {
@@ -381,7 +422,7 @@ export async function backfillStress(userId: string, dateKeys: string[]): Promis
   if (!ctx) return;
   for (const key of dateKeys) {
     try {
-      await saveStressDay(userId, await computeDay(userId, ctx, key));
+      await saveStressDay(userId, (await computeDay(userId, ctx, key)).day);
     } catch {
       return; // Google is unavailable or needs reconnecting: next visit.
     }
@@ -392,7 +433,7 @@ export async function backfillStress(userId: string, dateKeys: string[]): Promis
 // Alerts
 
 /// Look at the last few hours and send one alert if a spike deserves it.
-/// Called by the schedule and whenever the day's stress is loaded; claiming
+/// Called by the daily cron and whenever the day's stress is loaded; claiming
 /// the alert row first is what stops the two from both sending.
 export async function checkStressAlert(userId: string): Promise<string> {
   const now = Date.now();
@@ -420,11 +461,10 @@ export async function checkStressAlert(userId: string): Promise<string> {
   if (!spikeToAlert([probe], state, at)) return "resting";
 
   const range = { start: now - ALERT_LOOKBACK_MS, end: now };
-  const civil = (ms: number) =>
-    new Date(ms).toLocaleString("sv-SE", { timeZone: ctx.tz }).replace(" ", "T");
+  const [startISO, endISO] = [new Date(range.start).toISOString(), new Date(now).toISOString()];
   const [hr, movement, first] = await Promise.all([
-    listHeartRateBetween(userId, new Date(range.start).toISOString(), new Date(now).toISOString()),
-    listMovement(userId, civil(range.start), civil(now)).catch(() => null),
+    listHeartRateBetween(userId, startISO, endISO),
+    listMovement(userId, startISO, endISO).catch(() => null),
     exerciseWindows(userId, range, false),
   ]);
   if (first.training) return "training";

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/session";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import { shapeForType, isTimedExercise } from "@/lib/exercises";
 
 export const maxDuration = 30;
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest) {
   });
 
   const dayKey = (d: Date) =>
-    new Intl.DateTimeFormat("en-CA", {
+    zonedFormat("en-CA", {
       timeZone: tz,
       year: "numeric",
       month: "2-digit",

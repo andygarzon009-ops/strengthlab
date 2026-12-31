@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { scoreSleep } from "@/lib/sleepScore";
+import { zonedFormat } from "@/lib/zone";
 import {
   listRestingHeartRate,
   listDailyHrv,
@@ -135,7 +136,7 @@ export async function refreshRecovery(userId: string): Promise<void> {
 
     const tz = user?.timezone ?? "UTC";
     const localKey = (dt: Date) =>
-      new Intl.DateTimeFormat("en-CA", {
+      zonedFormat("en-CA", {
         timeZone: tz,
         year: "numeric",
         month: "2-digit",

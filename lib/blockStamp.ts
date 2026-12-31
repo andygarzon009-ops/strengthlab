@@ -8,6 +8,7 @@
 
 import { prisma } from "@/lib/db";
 import { advancesTrainingCycle } from "@/lib/exercises";
+import { zonedFormat } from "@/lib/zone";
 import {
   deloadWeekSet,
   isValidConfig,
@@ -27,7 +28,7 @@ const LOOKBACK_DAYS = 540;
 /// not with `toISOString()`, which would file a Sunday-evening session in
 /// Vancouver as Monday.
 export function localDateKey(d: Date, tz: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
+  return zonedFormat("en-CA", {
     timeZone: tz,
     year: "numeric",
     month: "2-digit",

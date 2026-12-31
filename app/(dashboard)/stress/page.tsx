@@ -14,7 +14,7 @@ export default async function StressPage() {
   return (
     <div className="max-w-lg mx-auto px-4 pt-8">
       <div className="flex items-center gap-3 mb-5">
-        <BackButton href="/" alsoFrom={["/heart-rate", "/notifications"]} ariaLabel="Back" />
+        <BackButton href="/" alsoFrom={["/heart-rate", "/recovery", "/profile", "/notifications"]} ariaLabel="Back" />
         <h1 className="text-[22px] font-bold tracking-tight">Stress</h1>
       </div>
 

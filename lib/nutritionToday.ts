@@ -18,6 +18,7 @@ import {
   type MaintenanceCalibration,
 } from "@/lib/nutritionScore";
 import { listFoodLog, mergeFoodLog } from "@/lib/foodLog";
+import { zonedFormat } from "@/lib/zone";
 
 /// Google Health reads, kept for five minutes: active energy (it arrives
 /// per-minute — a week is ~10k points paged one request at a time, which is
@@ -159,7 +160,7 @@ export async function getFuelWeek(
 
   const tz = user?.timezone ?? "UTC";
   const localKey = (d: Date) =>
-    new Intl.DateTimeFormat("en-CA", {
+    zonedFormat("en-CA", {
       timeZone: tz,
       year: "numeric",
       month: "2-digit",
@@ -198,7 +199,7 @@ export async function getFuelWeek(
     return { state: "no-profile" };
 
   // Local clock time, used to grade today on pace rather than as a finished day.
-  const hm = new Intl.DateTimeFormat("en-GB", {
+  const hm = zonedFormat("en-GB", {
     timeZone: tz,
     hour: "2-digit",
     minute: "2-digit",

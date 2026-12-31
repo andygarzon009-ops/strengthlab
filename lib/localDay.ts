@@ -6,12 +6,13 @@
 /// timestamp that was never a time. Pure module: safe on client and server.
 
 import { formatDateKey } from "@/lib/dateFormat";
+import { zonedFormat } from "@/lib/zone";
 
 const DAY_MS = 86_400_000;
 
 /// Minutes the zone's wall clock is ahead of UTC at that instant (-420 for MST).
 export function tzOffsetMinutes(tz: string, at: Date): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = zonedFormat("en-US", {
     timeZone: tz,
     year: "numeric",
     month: "2-digit",
@@ -100,7 +101,7 @@ export function workoutWhen(
   if (days === 1) return "yesterday";
   if (days < 7) return `${days}d ago`;
   if (days < 35) return `${Math.floor(days / 7)}w ago`;
-  return new Intl.DateTimeFormat("en-US", {
+  return zonedFormat("en-US", {
     timeZone: tz ?? "UTC",
     month: "short",
     day: "numeric",

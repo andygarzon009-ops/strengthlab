@@ -5,6 +5,8 @@
 // score built on it asks here, so an old night is never passed off as last
 // night's. Pure module: safe on client and server.
 
+import { zonedFormat } from "@/lib/zone";
+
 const DAY_MS = 86_400_000;
 const DEFAULT_WAKE_MIN = 7 * 60;
 /// After this the night is settled: no sleep by now means none was recorded.
@@ -39,7 +41,7 @@ export function nightLabel(wakeKey: string): string {
 }
 
 function local(at: Date, tz: string): { key: string; min: number } {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = zonedFormat("en-US", {
     timeZone: tz,
     year: "numeric",
     month: "2-digit",

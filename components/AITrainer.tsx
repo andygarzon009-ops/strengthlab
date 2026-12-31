@@ -986,11 +986,8 @@ export default function AITrainer() {
       {!hideForChat && (
       <button
         onClick={() => setOpen(true)}
-        className="fixed right-4 z-40 w-12 h-12 rounded-full flex items-center justify-center active:scale-95 transition-transform"
+        className="fixed bottom-24 right-4 z-40 w-12 h-12 rounded-full flex items-center justify-center active:scale-95 transition-transform"
         style={{
-          // Just above the nav, which grows by the home-indicator inset. A
-          // fixed 96px sat on the nav on some phones and over cards on others.
-          bottom: "calc(env(safe-area-inset-bottom, 0px) + 5rem)",
           background:
             "linear-gradient(150deg, var(--bg-elevated), #0d0d0d)",
           border: "1px solid var(--accent-ring)",

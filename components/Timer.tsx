@@ -738,8 +738,7 @@ export default function Timer() {
         }`}
         style={{
           right: 76,
-          // Level with the coach button, just above the nav.
-          bottom: "calc(env(safe-area-inset-bottom, 0px) + 5rem)",
+          bottom: 96,
           // Grows into a pill so it can carry a word, not just a number —
           // a colour change alone is missable at a glance mid-set.
           width: restDone ? 116 : 48,

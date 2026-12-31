@@ -6,6 +6,7 @@ import {
   type CardioMetrics,
 } from "@/lib/cardio";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import { requireAuth } from "@/lib/session";
 import { GoogleGenerativeAI, type GenerationConfig } from "@google/generative-ai";
 import Anthropic from "@anthropic-ai/sdk";
@@ -358,7 +359,7 @@ export async function POST(req: NextRequest) {
     const tz = user?.timezone || "UTC";
     const now = new Date();
     const fmtLong = (d: Date) =>
-      new Intl.DateTimeFormat("en-US", {
+      zonedFormat("en-US", {
         timeZone: tz,
         weekday: "long",
         month: "long",
@@ -367,7 +368,7 @@ export async function POST(req: NextRequest) {
       }).format(d);
     // en-CA gives ISO YYYY-MM-DD when given timeZone — handy for isoToday
     const fmtIso = (d: Date) =>
-      new Intl.DateTimeFormat("en-CA", {
+      zonedFormat("en-CA", {
         timeZone: tz,
         year: "numeric",
         month: "2-digit",
@@ -757,7 +758,7 @@ Only include zones that actually have time in them. Lead with one line of plain 
     // Day counts are in the athlete's own timezone, like every other date here.
     const dayNumber = (d: Date) =>
       Date.parse(
-        `${new Intl.DateTimeFormat("en-CA", { timeZone: user?.timezone || "UTC" }).format(d)}T00:00:00Z`,
+        `${zonedFormat("en-CA", { timeZone: user?.timezone || "UTC" }).format(d)}T00:00:00Z`,
       ) / 86_400_000;
     const todayNumber = dayNumber(new Date());
     const balance = movementBalance(
@@ -1001,7 +1002,7 @@ ${lines}${reading ? `\n  Read: ${reading}` : ""}
 
     // Local date → what was trained, for the week and food-history lines.
     const localDateOf = (d: Date) =>
-      new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+      zonedFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
     const trainedOn = new Map<string, string>();
     for (const w of workoutDates) {
       const k = localDateOf(w.date);

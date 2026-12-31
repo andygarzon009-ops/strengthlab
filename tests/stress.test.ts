@@ -4,10 +4,37 @@ import assert from "node:assert/strict";
 // prettier-ignore
 // @ts-expect-error Node resolves the real file name; tsc wants it without .ts.
 import { BUCKET_MS, calmLevel, findSpikes, learnedCalm, levelOf, spikeMessage, spikeToAlert, stressBuckets, stressScore, summarize } from "../lib/stress.ts";
+// @ts-expect-error As above.
+import { stressColor } from "../lib/stressColor.ts";
+
+test("the colour runs green, yellow, orange, red and blends between", () => {
+  assert.equal(stressColor(0), "rgb(34, 197, 94)");
+  assert.equal(stressColor(1), "rgb(234, 179, 8)");
+  assert.equal(stressColor(1.5), "rgb(242, 147, 15)");
+  assert.equal(stressColor(2), "rgb(249, 115, 22)");
+  assert.equal(stressColor(3), "rgb(239, 68, 68)");
+  assert.equal(stressColor(9), stressColor(3));
+  assert.equal(stressColor(-1), stressColor(0));
+});
+
+test("a phone and a watch counting the same steps don't add up to a walk", () => {
+  const move = (points: { source: string; steps: number }[]) =>
+    find(
+      stressBuckets({
+        ...base,
+        samples: hr(at(14), at(14, 5), 70),
+        movement: points.map((p) => ({ ...p, start: at(14), end: at(14, 5) })),
+      }),
+      at(14),
+    ).state;
+  assert.equal(move([{ source: "phone", steps: 60 }, { source: "watch", steps: 60 }]), "rest");
+  assert.equal(move([{ source: "watch", steps: 60 }, { source: "watch", steps: 60 }]), "active");
+  assert.equal(move([{ source: "phone", steps: 120 }]), "active");
+});
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
-const start = Date.parse("2026-12-30T07:00:00Z"); // midnight in Edmonton
+const start = Date.parse("2026-12-30T06:00:00Z"); // midnight in Edmonton
 const at = (h: number, m = 0) => start + h * HOUR + m * MIN;
 
 /// A reading a minute from `from` to `to`.

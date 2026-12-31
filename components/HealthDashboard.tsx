@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { zonedFormat } from "@/lib/zone";
 
 type ExercisePoint = {
   name: string;
@@ -33,11 +34,11 @@ function formatDuration(activeDuration?: string): string {
 }
 
 function formatTime(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
+  return zonedFormat(undefined, {
     weekday: "short",
     hour: "numeric",
     minute: "2-digit",
-  });
+  }).format(new Date(iso));
 }
 
 type DetectedSession = {

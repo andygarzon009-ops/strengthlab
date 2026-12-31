@@ -387,7 +387,7 @@ export function PhaseLine({ phase }: { phase: ResolvedBlock }) {
     >
       <span className="flex items-center gap-2.5">
         <span
-          className="text-[12px] font-bold uppercase tracking-[0.1em] whitespace-nowrap"
+          className="text-[11px] font-bold uppercase tracking-[0.12em] whitespace-nowrap"
           style={{ color: hue }}
         >
           {deload ? "Deload week" : name}
@@ -416,14 +416,14 @@ export function PhaseLine({ phase }: { phase: ResolvedBlock }) {
           })}
         </span>
         <span
-          className="text-[13px] tabular-nums whitespace-nowrap"
+          className="text-[11px] tabular-nums whitespace-nowrap"
           style={{ color: "var(--fg-muted)", fontFamily: "var(--font-geist-mono)" }}
         >
           {deload ? "recover" : `wk ${done}/${total}`}
         </span>
       </span>
       {note && (
-        <span className="block text-[13px] mt-1.5" style={{ color: "var(--fg-muted)" }}>
+        <span className="block text-[11px] mt-1" style={{ color: "var(--fg-dim)" }}>
           {note}
         </span>
       )}

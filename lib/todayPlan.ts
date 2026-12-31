@@ -13,6 +13,7 @@ import { DEFAULT_PACE, planSize } from "@/lib/sessionPace";
 import { loadSessionPace } from "@/lib/sessionPaceServer";
 import { daysBetweenKeys, localDayStart } from "@/lib/localDay";
 import { isOtherCompound } from "@/lib/prescribe";
+import { zonedFormat } from "@/lib/zone";
 
 const LOOKBACK_DAYS = 28;
 
@@ -247,7 +248,7 @@ export const loadTodayPlan = cache(async (userId: string): Promise<TodayPlan> =>
 
   const tz = user?.timezone || "UTC";
   const todayKey = localDateKey(new Date(), tz);
-  const dayLabel = new Intl.DateTimeFormat("en-US", {
+  const dayLabel = zonedFormat("en-US", {
     timeZone: tz,
     weekday: "short",
   }).format(new Date());
@@ -266,7 +267,7 @@ export const loadTodayPlan = cache(async (userId: string): Promise<TodayPlan> =>
     : null;
 
   // Once today's session is logged the plan has been used.
-  const weekdayLong = new Intl.DateTimeFormat("en-US", {
+  const weekdayLong = zonedFormat("en-US", {
     timeZone: tz,
     weekday: "long",
   }).format(new Date());

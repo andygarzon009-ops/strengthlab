@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireAuth } from "@/lib/session";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import BackButton from "@/components/BackButton";
 import { formatDateKey } from "@/lib/dateFormat";
 import { lastNightStatus } from "@/lib/lastNight";
@@ -64,7 +65,7 @@ export default async function RecoveryPage() {
   ]);
 
   const score = account?.recoveryScore ?? null;
-  const dateLabel = new Intl.DateTimeFormat("en-US", {
+  const dateLabel = zonedFormat("en-US", {
     timeZone: user?.timezone ?? "UTC",
     weekday: "long",
     month: "short",

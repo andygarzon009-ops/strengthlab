@@ -234,6 +234,20 @@ export default function ReadinessView(p: ReadinessViewProps) {
       {p.sleepHistory.length >= 2 && <SleepHistoryChart history={p.sleepHistory} />}
 
       <Link
+        href="/stress"
+        className="flex items-center justify-between rounded-2xl px-4 py-3.5 mb-5 active:opacity-80"
+        style={{ background: "var(--bg-card)", border: "1px solid var(--border-strong)" }}
+      >
+        <span>
+          <span className="block text-[15px] font-bold tracking-tight">Stress</span>
+          <span className="block text-[13px] mt-0.5" style={{ color: "var(--fg-muted)" }}>
+            How the day is going since you woke up
+          </span>
+        </span>
+        <ChevronRight size={16} strokeWidth={2.2} className="shrink-0" style={{ color: "var(--fg-muted)" }} />
+      </Link>
+
+      <Link
         href="/group?coach=1"
         className="flex items-center justify-center gap-2 w-full rounded-2xl py-3.5 text-[15px] font-semibold"
         style={{

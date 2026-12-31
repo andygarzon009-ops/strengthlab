@@ -8,6 +8,8 @@
 /// Pure module: no database, no fetches, no clock of its own. The server side
 /// is lib/stressServer.ts; the numbers here are covered by tests/stress.test.ts.
 
+import { zonedFormat } from "@/lib/zone";
+
 const MIN = 60_000;
 
 export const BUCKET_MS = 5 * MIN;
@@ -29,7 +31,9 @@ const EXERTION_RESERVE = 0.55;
 const EXERCISE_LEAD_MS = 5 * MIN;
 const EXERCISE_COOLDOWN_MS = 30 * MIN;
 const WAKE_GRACE_MS = 10 * MIN;
-const ACTIVE_STEPS = 150;
+/// Per 5 minutes: about a minute of walking, enough to lift a heart rate for
+/// the whole step.
+const ACTIVE_STEPS = 100;
 const ACTIVE_KCAL = 8;
 const MIN_SAMPLES = 2;
 
@@ -39,7 +43,8 @@ export const CURRENT_MS = 45 * MIN;
 export type StressLevel = "low" | "medium" | "high";
 export type TimeWindow = { start: number; end: number };
 export type HrPoint = { t: number; bpm: number };
-export type MovementPoint = TimeWindow & { steps?: number; kcal?: number };
+/// `source` is the device that counted it; two devices count the same walk.
+export type MovementPoint = TimeWindow & { source?: string; steps?: number; kcal?: number };
 
 export type StressBucket = {
   t: number;
@@ -138,12 +143,18 @@ export function stressBuckets(input: StressInput): StressBucket[] {
   }
 
   // Movement points come in whatever length the watch sends; share each across
-  // the steps it covers.
+  // the steps it covers. Each device is judged on its own: a phone and a watch
+  // both count the same walk, and adding them doubled it.
   const moving = new Array<boolean>(count).fill(false);
-  if (input.movement) {
+  const bySource = new Map<string, MovementPoint[]>();
+  for (const m of input.movement ?? []) {
+    const key = m.source ?? "";
+    bySource.set(key, [...(bySource.get(key) ?? []), m]);
+  }
+  for (const points of bySource.values()) {
     const steps = new Array<number>(count).fill(0);
     const kcal = new Array<number>(count).fill(0);
-    for (const m of input.movement) {
+    for (const m of points) {
       const span = Math.max(1, m.end - m.start);
       const first = Math.max(0, Math.floor((m.start - range.start) / BUCKET_MS));
       const last = Math.min(count - 1, Math.floor((m.end - 1 - range.start) / BUCKET_MS));
@@ -154,7 +165,7 @@ export function stressBuckets(input: StressInput): StressBucket[] {
         kcal[i] += (m.kcal ?? 0) * share;
       }
     }
-    for (let i = 0; i < count; i++) moving[i] = steps[i] >= ACTIVE_STEPS || kcal[i] >= ACTIVE_KCAL;
+    for (let i = 0; i < count; i++) moving[i] ||= steps[i] >= ACTIVE_STEPS || kcal[i] >= ACTIVE_KCAL;
   }
 
   const exercise = input.exercise.map((w) => ({
@@ -273,7 +284,7 @@ export function spikeToAlert(
 }
 
 export function spikeMessage(spike: StressSpike, tz: string): { title: string; body: string } {
-  const time = new Intl.DateTimeFormat("en-US", {
+  const time = zonedFormat("en-US", {
     timeZone: tz,
     hour: "numeric",
     minute: "2-digit",

@@ -30,6 +30,8 @@ type WorkoutProp = {
   pace: string | null;
   rounds: number | null;
   rpe: number | null;
+  avgHeartRate: number | null;
+  maxHeartRate: number | null;
   user: { name: string };
   exercises: {
     id: string;
@@ -103,7 +105,7 @@ export default function FeedWorkoutCard({
         <div className="flex items-start justify-between gap-3">
           {isOwn ? (
             // Your own log: no avatar or "You", just when.
-            <p className="text-[13px] pt-0.5" style={{ color: "var(--fg-muted)" }}>
+            <p className="text-[12px] pt-0.5" style={{ color: "var(--fg-dim)" }}>
               {when}
             </p>
           ) : (
@@ -123,8 +125,8 @@ export default function FeedWorkoutCard({
                   {isOwn ? "You" : workout.user.name}
                 </p>
                 <p
-                  className="text-[13px] mt-0.5"
-                  style={{ color: "var(--fg-muted)" }}
+                  className="text-[11px] mt-0.5"
+                  style={{ color: "var(--fg-dim)" }}
                 >
                   {when}
                 </p>
@@ -134,14 +136,14 @@ export default function FeedWorkoutCard({
           <div className="flex items-center gap-1.5 shrink-0">
             {feeling && (
               <span
-                className="text-[12px]"
-                style={{ color: "var(--fg-muted)" }}
+                className="label text-[9px]"
+                style={{ color: "var(--fg-dim)" }}
               >
                 {feeling.label}
               </span>
             )}
             <span
-              className="text-[12px] font-semibold px-2 py-1 rounded-md"
+              className="label text-[9px] px-2 py-1 rounded-md"
               style={{
                 background: "var(--bg-elevated)",
                 color: "var(--fg-muted)",
@@ -151,7 +153,7 @@ export default function FeedWorkoutCard({
             </span>
             {partners.length > 0 && (
               <span
-                className="text-[12px] font-semibold px-2 py-1 rounded-md"
+                className="label text-[9px] px-2 py-1 rounded-md"
                 style={{
                   background: "var(--accent-dim)",
                   color: "var(--accent)",
@@ -175,8 +177,8 @@ export default function FeedWorkoutCard({
               <span className="truncate">{workout.title}</span>
               {progress?.isPR && (
                 <span
-                  className="text-[12px] font-bold shrink-0"
-                  style={{ color: PR_LIME }}
+                  className="label text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0"
+                  style={{ background: "rgba(163,230,53,0.14)", color: PR_LIME }}
                 >
                   PR
                 </span>
@@ -209,6 +211,8 @@ export default function FeedWorkoutCard({
           pace={workout.pace}
           rounds={workout.rounds}
           rpe={workout.rpe}
+          avgHeartRate={workout.avgHeartRate}
+          maxHeartRate={workout.maxHeartRate}
         />
       </div>
 
@@ -269,7 +273,7 @@ export default function FeedWorkoutCard({
                 {workout.exercises.map((ex) => (
                   <span
                     key={ex.id}
-                    className="text-[13px] px-2 py-1 rounded-md"
+                    className="text-[11px] px-2 py-1 rounded-md"
                     style={{
                       background: "var(--bg-elevated)",
                       color: "var(--fg-muted)",
@@ -297,7 +301,7 @@ export default function FeedWorkoutCard({
           <div className="px-4 pb-3">
             <Link
               href={`/workout/${workout.id}`}
-              className="inline-block py-1 text-[13px] font-semibold"
+              className="text-[11px] label"
               style={{ color: "var(--accent)" }}
             >
               Open session →
@@ -373,6 +377,8 @@ function CompactSummary({
   pace,
   rounds,
   rpe,
+  avgHeartRate,
+  maxHeartRate,
 }: {
   shape: "STRENGTH" | "DISTANCE" | "DURATION";
   exercisesCount: number;
@@ -385,6 +391,8 @@ function CompactSummary({
   pace: string | null;
   rounds: number | null;
   rpe: number | null;
+  avgHeartRate: number | null;
+  maxHeartRate: number | null;
 }) {
   const bits: ReactNode[] = [];
   if (shape === "STRENGTH") {
@@ -400,6 +408,14 @@ function CompactSummary({
     if (rounds != null) bits.push(<Bit key="r">{rounds} rds</Bit>);
     if (rpe != null) bits.push(<Bit key="rpe">RPE {rpe}</Bit>);
   }
+  if (avgHeartRate) {
+    bits.push(
+      <Bit key="hr">
+        <span aria-hidden style={{ color: "#f87171" }}>♥</span> {avgHeartRate}
+        {maxHeartRate ? `/${maxHeartRate}` : ""} bpm
+      </Bit>
+    );
+  }
   if (bits.length === 0) return null;
   return <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1.5">{bits}</div>;
 }
@@ -407,7 +423,7 @@ function CompactSummary({
 function Bit({ children }: { children: ReactNode }) {
   return (
     <span
-      className="text-[13px] nums"
+      className="text-[12px] nums"
       style={{
         color: "var(--fg-muted)",
         fontFamily: "var(--font-geist-mono)",
@@ -441,16 +457,16 @@ function Stat({
         {value}
         {suffix && (
           <span
-            className="text-[12px] ml-0.5 font-normal"
-            style={{ color: "var(--fg-muted)" }}
+            className="text-[10px] ml-0.5 font-normal"
+            style={{ color: "var(--fg-dim)" }}
           >
             {suffix}
           </span>
         )}
       </p>
       <p
-        className="text-[12px] mt-1.5"
-        style={{ color: "var(--fg-muted)" }}
+        className="label text-[9px] mt-1.5"
+        style={{ color: "var(--fg-dim)" }}
       >
         {label}
       </p>

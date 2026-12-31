@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireAuth } from "@/lib/session";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import { shapeForType, formatLoad } from "@/lib/exercises";
 import { loadChallengesForUser } from "@/lib/loadChallenges";
 import { timeLeft } from "@/lib/crewChallenges";
@@ -347,7 +348,7 @@ export default async function CrewPage() {
   // Crew sessions per local day over the last week, for the hero's bar strip.
   const tz = people.find((p) => p.id === userId)?.timezone ?? "UTC";
   const dayKey = (d: Date) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
+    zonedFormat("en-CA", { timeZone: tz }).format(d);
   const perDayCount = new Map<string, number>();
   for (const w of weekWorkouts) {
     const k = dayKey(w.date);
@@ -356,7 +357,7 @@ export default async function CrewPage() {
   const perDay = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(Date.now() - (6 - i) * 86_400_000);
     return {
-      label: new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "narrow" }).format(d),
+      label: zonedFormat("en-US", { timeZone: tz, weekday: "narrow" }).format(d),
       count: perDayCount.get(dayKey(d)) ?? 0,
       today: i === 6,
     };

@@ -2,10 +2,12 @@
 /// renders timestamps in UTC, which shifts late-evening local workouts to the
 /// next calendar day. These helpers format in the user's stored timezone.
 
+import { zonedFormat } from "@/lib/zone";
+
 type FormatOptions = Intl.DateTimeFormatOptions;
 
 function fmt(date: Date | string, timezone: string | null | undefined, options: FormatOptions) {
-  return new Intl.DateTimeFormat("en-US", {
+  return zonedFormat("en-US", {
     timeZone: timezone ?? "UTC",
     ...options,
   }).format(new Date(date));
@@ -31,7 +33,7 @@ export function formatShortDate(date: Date | string, timezone: string | null | u
 /// "2026-05-27" — calendar-day key in the user's timezone. Used for grouping
 /// workouts onto specific days in lists / calendar tiles.
 export function formatDateKey(date: Date | string, timezone: string | null | undefined) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  const parts = zonedFormat("en-CA", {
     timeZone: timezone ?? "UTC",
     year: "numeric",
     month: "2-digit",

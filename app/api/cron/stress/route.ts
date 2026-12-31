@@ -3,8 +3,11 @@ import { localHour } from "@/lib/inactivityNudge";
 import { ALERT_HOURS } from "@/lib/stress";
 import { checkStressAlert } from "@/lib/stressServer";
 
-/// Scheduled sweep for stress spikes, so an alert arrives without the app
-/// open. Runs every 15 minutes; see `schedules` in vercel.json.
+/// Scheduled sweep for stress spikes, so an alert can arrive without the app
+/// open. Runs once a day, mid-afternoon in Alberta; see `crons` in vercel.json.
+/// Vercel's Hobby plan refuses to deploy anything more frequent. A spike is
+/// only worth an alert within the hour, so most alerts come from the other
+/// path: /api/health/stress checks whenever the app loads the day's stress.
 ///
 /// Safe to call twice: checkStressAlert claims the athlete's alert row before
 /// sending, and holds to a cooldown and a daily limit.
@@ -14,7 +17,7 @@ export const maxDuration = 60;
 
 const AT_ONCE = 4;
 /// Stop starting new athletes here, so the run ends itself rather than being
-/// cut off. Whoever is left is picked up in 15 minutes.
+/// cut off. Whoever is left waits for the next run, or their next visit.
 const BUDGET_MS = 45_000;
 
 export async function GET(req: Request) {

@@ -7,6 +7,7 @@ import DailyHRChart, { type Range } from "@/components/DailyHRChart";
 import { formatDateKey } from "@/lib/dateFormat";
 import { hrZone, hrZoneBands, hrZoneColor } from "@/lib/hrZones";
 import { shiftDateKey, workoutInstant, workoutWhen } from "@/lib/localDay";
+import { zonedFormat } from "@/lib/zone";
 
 type Sample = { t: string; bpm: number };
 type Workout = {
@@ -80,10 +81,10 @@ function Hero({
     : null;
   const live = ageMin != null && ageMin < 10;
   const when = latest
-    ? new Date(latest.t).toLocaleTimeString(undefined, {
+    ? zonedFormat(undefined, {
         hour: "numeric",
         minute: "2-digit",
-      })
+      }).format(new Date(latest.t))
     : null;
   const d = resting.delta;
 

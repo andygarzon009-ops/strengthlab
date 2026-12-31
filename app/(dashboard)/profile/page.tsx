@@ -197,6 +197,35 @@ export default async function ProfilePage() {
           <span style={{ color: "var(--fg-dim)" }}>→</span>
         </Link>
 
+        {health && (
+          <Link
+            href="/stress"
+            className="card flex items-center justify-between px-4 py-4 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div
+                className="w-8 h-8 rounded-lg flex items-center justify-center"
+                style={{ background: "var(--bg-elevated)" }}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="var(--fg-muted)"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 12h4l3-8 4 16 3-8h4" />
+                </svg>
+              </div>
+              <span className="font-medium text-[14px]">Stress</span>
+            </div>
+            <span style={{ color: "var(--fg-dim)" }}>→</span>
+          </Link>
+        )}
+
         <FriendWorkoutNotifyToggle
           initialEnabled={user.notifyFriendWorkouts}
         />

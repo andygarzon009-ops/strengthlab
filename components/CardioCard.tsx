@@ -10,6 +10,7 @@
 // run the rounds for them.
 
 import { useEffect, useState } from "react";
+import { zonedFormat } from "@/lib/zone";
 import {
   CIRCUIT_FOCUS,
   FIELD_LABEL,
@@ -274,7 +275,7 @@ function WatchFill({ onFill }: { onFill: (patch: Partial<CardioInput>) => void }
   };
 
   const clock = (iso: string) =>
-    new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    zonedFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const day = (iso: string) => {
     const d = new Date(iso);
     return d.toDateString() === new Date().toDateString()
@@ -379,10 +380,10 @@ function StartLine({
     return (
       <span className="text-[11px] nums" style={{ color: "var(--fg-dim)", ...mono }}>
         Started{" "}
-        {new Date(startedAt).toLocaleTimeString(undefined, {
+        {zonedFormat(undefined, {
           hour: "numeric",
           minute: "2-digit",
-        })}
+        }).format(new Date(startedAt))}
       </span>
     );
   }

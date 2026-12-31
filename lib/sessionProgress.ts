@@ -99,17 +99,10 @@ export async function loadSessionProgress(
     }),
     prisma.personalRecord.findMany({
       where: { userId, type: "WEIGHT", workoutId: { in: [...heads.keys()] } },
-      select: { workoutId: true, exerciseId: true },
+      select: { workoutId: true },
     }),
   ]);
-  // A PR on the headline lift, not on any lift: with a dozen exercises a
-  // session, some accessory sets a record nearly every time, and a badge on
-  // every session marks nothing.
-  const prWorkouts = new Set(
-    prs
-      .filter((p) => p.workoutId && heads.get(p.workoutId)?.exerciseId === p.exerciseId)
-      .map((p) => p.workoutId),
-  );
+  const prWorkouts = new Set(prs.map((p) => p.workoutId));
 
   // exerciseId → sessions (date-ordered) with their top set.
   const byExercise = new Map<

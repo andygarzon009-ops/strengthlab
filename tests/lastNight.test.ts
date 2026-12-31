@@ -5,12 +5,12 @@ import assert from "node:assert/strict";
 // @ts-expect-error Node resolves the real file name; tsc wants it without .ts.
 import { NO_SLEEP_TEXT, SLEEP_PENDING_TEXT, lastNightStatus, nightLabel } from "../lib/lastNight.ts";
 
-const tz = "America/Edmonton"; // UTC-7 in December
-const at = (hhmm: string) => new Date(`2026-12-31T${hhmm}:00-07:00`);
+const tz = "America/Edmonton"; // UTC-6 all year since November 2026
+const at = (hhmm: string) => new Date(`2026-12-31T${hhmm}:00-06:00`);
 // Usually up at 7:00 local.
 const nights = ["28", "29", "30"].map((d) => ({
-  endUtc: `2026-12-${d}T14:00:00Z`,
-  offsetSec: -7 * 3600,
+  endUtc: `2026-12-${d}T13:00:00Z`,
+  offsetSec: -6 * 3600,
 }));
 const status = (nightKey: string | null, now: Date, syncedAt: Date | null) =>
   lastNightStatus({ nightKey, syncedAt, nights, tz, now });

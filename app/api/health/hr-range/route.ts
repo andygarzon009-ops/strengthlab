@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/session";
 import { prisma } from "@/lib/db";
+import { zonedFormat } from "@/lib/zone";
 import { listRestingHeartRate } from "@/lib/googleHealth";
 
 export const maxDuration = 30;
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
   ]);
 
   const dayKey = (d: Date) =>
-    new Intl.DateTimeFormat("en-CA", {
+    zonedFormat("en-CA", {
       timeZone: tz,
       year: "numeric",
       month: "2-digit",
@@ -61,7 +62,9 @@ export async function GET(req: NextRequest) {
     { restingHR?: number; peakHR?: number; avgHR?: number }
   >();
   for (const s of restingSamples) {
-    const k = dayKey(s.date);
+    // Already a calendar day, held as UTC midnight. Converting it to local time
+    // would file it under the day before.
+    const k = s.date.toISOString().slice(0, 10);
     const cur = byDay.get(k) ?? {};
     cur.restingHR = s.bpm;
     byDay.set(k, cur);
