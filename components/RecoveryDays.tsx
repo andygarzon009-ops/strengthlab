@@ -77,22 +77,44 @@ export default function RecoveryDays({
   }
 
   const isToday = selected != null && selected === latestKey;
-  const title = isToday && sleep === lastNight ? "Last night" : selected ? longLabel(selected) : "";
+  // Today's row is written as soon as there's a score, which can be before the
+  // watch has sent last night's sleep. The score then stands on the night
+  // before, so show that night under its own date rather than an empty box
+  // that contradicts the sleep the score quotes.
+  let nightKey = selected;
+  const waiting =
+    isToday && !sleep && lastNight != null && lastNightKey != null && lastNightKey < selected;
+  if (waiting) {
+    sleep = lastNight;
+    nightKey = lastNightKey;
+  }
+  const title =
+    isToday && !waiting && sleep === lastNight && sleep
+      ? "Last night"
+      : nightKey
+        ? longLabel(nightKey)
+        : "";
 
   return (
     <>
       <TrendChart days={days} selected={selected} onSelect={setSelected} />
 
+      {waiting && (
+        <p className="text-[13px] leading-snug mb-3" style={{ color: "var(--fg-muted)" }}>
+          Last night&apos;s sleep hasn&apos;t synced yet. This is the latest night
+          on record, and what today&apos;s score uses.
+        </p>
+      )}
       {sleep ? (
         <SleepDetail
           sleep={sleep}
           // Scored against the nights before it, as the server does.
           score={scoreSleep(
             sleep,
-            history.filter((n) => selected != null && n.date < selected).sort((a, b) => a.date.localeCompare(b.date)),
+            history.filter((n) => nightKey != null && n.date < nightKey).sort((a, b) => a.date.localeCompare(b.date)),
           )}
           title={title}
-          nightDate={selected ?? undefined}
+          nightDate={nightKey ?? undefined}
         />
       ) : (
         <div className="mb-5">
@@ -104,7 +126,7 @@ export default function RecoveryDays({
               border: "1px solid var(--border)",
             }}
           >
-            <p className="text-[13px]" style={{ color: "var(--fg-dim)" }}>
+            <p className="text-[13px]" style={{ color: "var(--fg-muted)" }}>
               No sleep tracked for this night.
             </p>
           </div>

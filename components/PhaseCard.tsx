@@ -333,8 +333,14 @@ export function PhaseSection({ phase }: { phase: ResolvedBlock }) {
   );
 }
 
-/// When the next deload falls, in words — "Deload in 4 weeks", "Deload next
-/// week" — or, during one, when the block picks back up.
+/// What comes next, in words: "Next deload in 4 weeks", or, during one, when
+/// the block picks back up.
+///
+/// Blocks and deloads run on separate clocks: a block is so many weeks long,
+/// a deload comes every so many training weeks whichever block that lands in.
+/// So the last week of a block can sit seven weeks from a deload, which reads
+/// as a mistake next to a bare "wk 4/4". In a block's final week the line says
+/// which block follows first.
 function deloadNote(phase: ResolvedBlock): string | null {
   const { state, config } = phase;
   if (state.isDeloadWeek) {
@@ -344,10 +350,21 @@ function deloadNote(phase: ResolvedBlock): string | null {
   }
   // weeksUntilDeload counts training weeks AFTER this one, so the deload
   // itself is one further out.
-  if (state.weeksUntilDeload == null) return null;
-  return state.weeksUntilDeload === 0
-    ? "Deload next week"
-    : `Deload in ${state.weeksUntilDeload + 1} weeks`;
+  const following =
+    state.weekInBlock >= state.blockWeeks && config.blocks.length > 1
+      ? config.blocks[(state.blockIndex + 1) % config.blocks.length]?.name
+      : null;
+  if (state.weeksUntilDeload === 0) {
+    return following ? `Final week. Deload next week, then ${following}` : "Deload next week";
+  }
+  const deload =
+    state.weeksUntilDeload == null
+      ? null
+      : `next deload in ${state.weeksUntilDeload + 1} weeks`;
+  if (following) {
+    return `Final week, then ${following}${deload ? ` · ${deload}` : ""}`;
+  }
+  return deload ? deload[0].toUpperCase() + deload.slice(1) : null;
 }
 
 /// The cycle as one line for the top of the Today card: the block's name, a
@@ -370,7 +387,7 @@ export function PhaseLine({ phase }: { phase: ResolvedBlock }) {
     >
       <span className="flex items-center gap-2.5">
         <span
-          className="text-[11px] font-bold uppercase tracking-[0.12em] whitespace-nowrap"
+          className="text-[12px] font-bold uppercase tracking-[0.1em] whitespace-nowrap"
           style={{ color: hue }}
         >
           {deload ? "Deload week" : name}
@@ -399,14 +416,14 @@ export function PhaseLine({ phase }: { phase: ResolvedBlock }) {
           })}
         </span>
         <span
-          className="text-[11px] tabular-nums whitespace-nowrap"
+          className="text-[13px] tabular-nums whitespace-nowrap"
           style={{ color: "var(--fg-muted)", fontFamily: "var(--font-geist-mono)" }}
         >
           {deload ? "recover" : `wk ${done}/${total}`}
         </span>
       </span>
       {note && (
-        <span className="block text-[11px] mt-1" style={{ color: "var(--fg-dim)" }}>
+        <span className="block text-[13px] mt-1.5" style={{ color: "var(--fg-muted)" }}>
           {note}
         </span>
       )}

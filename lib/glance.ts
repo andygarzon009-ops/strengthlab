@@ -4,6 +4,8 @@ import { maybeRefreshRecovery } from "@/lib/recovery";
 import { FACTOR_LABEL, type ReadinessFactor } from "@/lib/readiness";
 import type { RecoveryGlance, ActivityGlance } from "@/components/DailyGlance";
 import { scaleColor } from "@/components/TickGauge";
+import { formatDateKey } from "@/lib/dateFormat";
+import { localDayRange } from "@/lib/localDay";
 
 const BAND_LABEL: Record<string, string> = {
   primed: "Primed",
@@ -22,29 +24,6 @@ const SESSION_GOAL = 1;
 const MOVE_COLOR = "#f97316";
 const EXERCISE_COLOR = "#22c55e";
 const SESSION_COLOR = "#38bdf8";
-
-function tzOffsetMinutes(tz: string, atUtc: Date): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).formatToParts(atUtc);
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  const asUtc = Date.UTC(
-    get("year"),
-    get("month") - 1,
-    get("day"),
-    get("hour") === 24 ? 0 : get("hour"),
-    get("minute"),
-    get("second"),
-  );
-  return Math.round((asUtc - atUtc.getTime()) / 60000);
-}
 
 /// Server side of the Daily Glance: today's Readiness (from the stored
 /// snapshot) and Activity (today's workouts vs goals). The client DailyGlance
@@ -114,19 +93,10 @@ export async function loadGlance(
   const tz = user?.timezone ?? "UTC";
   const moveGoal = user?.moveGoalKcal ?? MOVE_GOAL_DEFAULT;
   const exerciseGoal = user?.exerciseGoalMin ?? EXERCISE_GOAL_DEFAULT;
-  const dayKey = new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-  const [y, m, d] = dayKey.split("-").map(Number);
-  const offsetMin = tzOffsetMinutes(tz, new Date(Date.UTC(y, m - 1, d)));
-  const startUtc = new Date(Date.UTC(y, m - 1, d) - offsetMin * 60 * 1000);
-  const endUtc = new Date(startUtc.getTime() + 24 * 60 * 60 * 1000);
+  const { start, end } = localDayRange(formatDateKey(new Date(), tz), tz);
 
   const workouts = await prisma.workout.findMany({
-    where: { userId, date: { gte: startUtc, lt: endUtc } },
+    where: { userId, date: { gte: start, lt: end } },
     select: { calories: true, activeZoneMin: true, duration: true },
   });
   const moveKcal = workouts.reduce((s, w) => s + (w.calories ?? 0), 0);

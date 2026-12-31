@@ -4,5 +4,12 @@
       "path": "/api/cron/nudge",
       "schedule": "0 12 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "stress-check": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/stress",
+      "requestMethod": "GET"
+    }
+  }
 }

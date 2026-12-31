@@ -8,18 +8,23 @@ export default function HistoryCalendar({
   deloadDates = [],
   workoutIdByDate,
   earliestYear,
+  todayKey,
 }: {
+  /// One date key per session, so a two-session day appears twice.
   workoutDates: string[];
   /// Days trained as a deload — shown in deload blue.
   deloadDates?: string[];
   workoutIdByDate?: Record<string, string>;
   earliestYear: number;
+  /// Today in the athlete's timezone ("2026-12-31").
+  todayKey: string;
 }) {
   const dateSet = new Set(workoutDates);
   const deloadSet = new Set(deloadDates);
-  const now = new Date();
-  const [viewYear, setViewYear] = useState(now.getFullYear());
-  const [viewMonth, setViewMonth] = useState(now.getMonth());
+  const [thisYear, monthNumber] = todayKey.split("-").map(Number);
+  const thisMonth = monthNumber - 1;
+  const [viewYear, setViewYear] = useState(thisYear);
+  const [viewMonth, setViewMonth] = useState(thisMonth);
 
   const fmtYMD = (y: number, m: number, d: number) =>
     `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -39,29 +44,30 @@ export default function HistoryCalendar({
     setViewMonth(next.getMonth());
   };
 
-  const maxYear = now.getFullYear();
+  const maxYear = thisYear;
   const minYear = Math.min(earliestYear, maxYear - 5);
   const years: number[] = [];
   for (let y = maxYear; y >= minYear; y--) years.push(y);
 
   const atMax =
     viewYear > maxYear ||
-    (viewYear === maxYear && viewMonth >= now.getMonth());
+    (viewYear === maxYear && viewMonth >= thisMonth);
 
   const cells: (number | null)[] = [];
   for (let i = 0; i < startOffset; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
 
-  const sessionsInView = Array.from({ length: daysInMonth }, (_, i) =>
-    dateSet.has(fmtYMD(viewYear, viewMonth, i + 1))
-  ).filter(Boolean).length;
-
-  const todayKey = fmtYMD(now.getFullYear(), now.getMonth(), now.getDate());
+  // Sessions and the days they fell on are different numbers: 22 sessions can
+  // sit on 17 days. This used to count the days and call them sessions.
+  const viewPrefix = fmtYMD(viewYear, viewMonth, 1).slice(0, 8);
+  const inView = workoutDates.filter((k) => k.startsWith(viewPrefix));
+  const sessionsInView = inView.length;
+  const daysInView = new Set(inView).size;
 
   return (
     <div className="card p-5 mb-4">
-      <div className="flex items-center justify-between mb-4 gap-2">
-        <div className="flex items-center gap-2 flex-1 min-w-0">
+      <div className="mb-4">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
@@ -107,13 +113,16 @@ export default function HistoryCalendar({
           </select>
         </div>
         <p
-          className="label text-[9px] nums shrink-0"
+          className="text-[13px] nums mt-2"
           style={{
-            color: "var(--fg-dim)",
+            color: "var(--fg-muted)",
             fontFamily: "var(--font-geist-mono)",
           }}
         >
           {sessionsInView} {sessionsInView === 1 ? "session" : "sessions"}
+          {daysInView !== sessionsInView
+            ? ` on ${daysInView} ${daysInView === 1 ? "day" : "days"}`
+            : ""}
         </p>
       </div>
 

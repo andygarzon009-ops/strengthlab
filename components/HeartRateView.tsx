@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import DailyHRChart, { type Range } from "@/components/DailyHRChart";
+import { formatDateKey } from "@/lib/dateFormat";
 import { hrZone, hrZoneBands, hrZoneColor } from "@/lib/hrZones";
+import { shiftDateKey, workoutInstant, workoutWhen } from "@/lib/localDay";
 
 type Sample = { t: string; bpm: number };
 type Workout = {
@@ -24,9 +26,8 @@ type Resting = {
 };
 
 const RANGE_DAYS: Record<Range, number> = {
-  // H slices an hour off the day; the cutoff is hours, not days, but the
-  // shape still fits since the filter is just a millisecond comparison.
-  H: 1 / 24,
+  // H is a rolling hour, filtered on its own below.
+  H: 1,
   D: 1,
   W: 7,
   M: 30,
@@ -49,19 +50,6 @@ const GOOD = "#4ade80";
 const WARN = "#fb923c";
 const HEART =
   "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z";
-
-function formatWorkoutDate(d: Date): string {
-  const sec = Math.floor((Date.now() - d.getTime()) / 1000);
-  if (sec < 60 * 60) return `${Math.max(1, Math.floor(sec / 60))}m ago`;
-  if (sec < 60 * 60 * 24) return `${Math.floor(sec / 3600)}h ago`;
-  const day = Math.floor(sec / 86400);
-  if (day === 1) return "Yesterday";
-  if (day < 7) return `${day}d ago`;
-  return d.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-}
 
 function fmtMin(min: number): string {
   if (min < 60) return `${Math.round(min)}m`;
@@ -406,7 +394,7 @@ function RestingTrend({ days }: { days: Resting["days"] }) {
   );
 }
 
-function WorkoutRow({ w, maxHr }: { w: Workout & { sortAt: Date }; maxHr: number }) {
+function WorkoutRow({ w, maxHr }: { w: Workout & { when: string }; maxHr: number }) {
   const avgC = w.avgHeartRate ? hrZoneColor(w.avgHeartRate, maxHr) : "var(--fg-muted)";
   const maxC = w.maxHeartRate ? hrZoneColor(w.maxHeartRate, maxHr) : "var(--fg-muted)";
   // Avg→max on a 50..max-HR track, so a hard session visibly reaches further.
@@ -429,7 +417,7 @@ function WorkoutRow({ w, maxHr }: { w: Workout & { sortAt: Date }; maxHr: number
       <div className="min-w-0 flex-1">
         <p className="text-[14px] font-semibold truncate">{w.title}</p>
         <p className="text-[12px] mt-0.5" style={{ color: "var(--fg-muted)" }}>
-          {formatWorkoutDate(w.sortAt)}
+          {w.when}
         </p>
         {w.avgHeartRate && w.maxHeartRate && (
           <div className="relative h-1 rounded-full mt-2" style={{ background: "var(--bg-elevated)" }}>
@@ -479,16 +467,27 @@ export default function HeartRateView({
   const [range, setRange] = useState<Range>("D");
   const [daySamples, setDaySamples] = useState<Sample[]>(initial.samples);
 
+  // "Today" is the calendar day in the athlete's timezone, not the last 24
+  // hours; only the hour view rolls.
   const filtered = useMemo(() => {
-    const cutoff = Date.now() - RANGE_DAYS[range] * 24 * 60 * 60 * 1000;
+    const now = new Date();
+    const from =
+      range === "H"
+        ? null
+        : shiftDateKey(formatDateKey(now, initial.tz), -(RANGE_DAYS[range] - 1));
     return workouts
       .map((w) => ({
         ...w,
-        sortAt: new Date(w.endedAt ?? w.startedAt ?? w.date),
+        when: workoutWhen(w, initial.tz, now),
+        sortAt: workoutInstant(w).getTime(),
       }))
-      .filter((w) => w.sortAt.getTime() >= cutoff)
-      .sort((a, b) => b.sortAt.getTime() - a.sortAt.getTime());
-  }, [range, workouts]);
+      .filter((w) =>
+        from === null
+          ? w.sortAt >= now.getTime() - 3_600_000
+          : formatDateKey(w.date, initial.tz) >= from,
+      )
+      .sort((a, b) => b.sortAt - a.sortAt);
+  }, [range, workouts, initial.tz]);
 
   const latest = daySamples.length ? daySamples[daySamples.length - 1] : null;
   const [dayLow, dayHigh] = useMemo(() => {
@@ -524,6 +523,21 @@ export default function HeartRateView({
       />
 
       <div className="mt-4">
+        {initial.connected && (
+          <Link
+            href="/stress"
+            className="flex items-center justify-between rounded-2xl px-4 py-3.5 mb-4 active:opacity-80"
+            style={CARD}
+          >
+            <span>
+              <span className="block text-[15px] font-bold tracking-tight">Stress</span>
+              <span className="block text-[13px] mt-0.5" style={{ color: "var(--fg-muted)" }}>
+                Heart rate above your calm level, workouts and sleep left out
+              </span>
+            </span>
+            <ChevronRight size={16} strokeWidth={2.2} className="shrink-0" style={{ color: "var(--fg-muted)" }} />
+          </Link>
+        )}
         <ZoneTime samples={daySamples} maxHr={maxHr} />
         <RestingTrend days={resting.days} />
       </div>

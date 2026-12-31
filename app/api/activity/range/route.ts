@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/session";
 import { prisma } from "@/lib/db";
+import { formatDateKey } from "@/lib/dateFormat";
+import { localDayStart, shiftDateKey } from "@/lib/localDay";
 
 export const maxDuration = 30;
 
@@ -30,9 +32,10 @@ export async function GET(req: NextRequest) {
   });
   const tz = user?.timezone ?? "UTC";
 
-  const now = new Date();
-  const startMs = now.getTime() - days * 24 * 60 * 60 * 1000;
-  const start = new Date(startMs);
+  // Whole local days, first to last. Stepping back 24 h at a time from now
+  // skips or repeats a day around a clock change.
+  const firstKey = shiftDateKey(formatDateKey(new Date(), tz), -(days - 1));
+  const start = localDayStart(firstKey, tz);
 
   const workouts = await prisma.workout.findMany({
     where: { userId, date: { gte: start } },
@@ -44,20 +47,12 @@ export async function GET(req: NextRequest) {
     },
   });
 
-  const dayKey = (d: Date) =>
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone: tz,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(d);
-
   const byDay = new Map<
     string,
     { moveKcal: number; exerciseMin: number; sessions: number }
   >();
   for (const w of workouts) {
-    const k = dayKey(w.date);
+    const k = formatDateKey(w.date, tz);
     const cur = byDay.get(k) ?? { moveKcal: 0, exerciseMin: 0, sessions: 0 };
     cur.moveKcal += w.calories ?? 0;
     if (w.activeZoneMin && w.activeZoneMin > 0) {
@@ -76,8 +71,7 @@ export async function GET(req: NextRequest) {
     sessions: number;
   }[] = [];
   for (let i = 0; i < days; i++) {
-    const d = new Date(now.getTime() - (days - 1 - i) * 24 * 60 * 60 * 1000);
-    const k = dayKey(d);
+    const k = shiftDateKey(firstKey, i);
     const v = byDay.get(k) ?? { moveKcal: 0, exerciseMin: 0, sessions: 0 };
     out.push({
       dateKey: k,

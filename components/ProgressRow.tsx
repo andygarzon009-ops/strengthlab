@@ -27,7 +27,7 @@ export default function ProgressRow({ progress }: { progress: SessionProgress })
   return (
     <div className="flex items-center gap-3 mt-3">
       <div className="flex-1 min-w-0">
-        <p className="text-[12px] truncate" style={{ color: "var(--fg-dim)" }}>
+        <p className="text-[13px] truncate" style={{ color: "var(--fg-muted)" }}>
           {progress.lift} · top set
           {progress.isDeload && (
             <span style={{ color: DELOAD_BLUE }}> · deload</span>
@@ -49,7 +49,7 @@ export default function ProgressRow({ progress }: { progress: SessionProgress })
           </span>
           {progress.delta && (
             <span
-              className="nums text-[12px] font-semibold ml-2"
+              className="nums text-[13px] font-semibold ml-2"
               style={{ fontFamily: "var(--font-geist-mono)", color }}
             >
               {progress.delta}

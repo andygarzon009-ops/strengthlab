@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import ActivityChart, { type ActivityRange } from "@/components/ActivityChart";
+import { formatDateKey } from "@/lib/dateFormat";
+import { shiftDateKey, workoutInstant, workoutWhen } from "@/lib/localDay";
 
 type RangeDay = {
   dateKey: string;
@@ -45,16 +47,6 @@ const RANGE_LABEL: Record<ActivityRange, string> = {
   Y: "Last 12 months",
 };
 
-function formatWorkoutDate(d: Date): string {
-  const sec = Math.floor((Date.now() - d.getTime()) / 1000);
-  if (sec < 60 * 60) return `${Math.max(1, Math.floor(sec / 60))}m ago`;
-  if (sec < 60 * 60 * 24) return `${Math.floor(sec / 3600)}h ago`;
-  const day = Math.floor(sec / 86400);
-  if (day === 1) return "yesterday";
-  if (day < 7) return `${day}d ago`;
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
 export default function ActivityView({
   initial,
   workouts,
@@ -64,16 +56,21 @@ export default function ActivityView({
 }) {
   const [range, setRange] = useState<ActivityRange>("D");
 
+  // By calendar day in the athlete's timezone, the same days the rings above
+  // add up. The last 24 hours isn't "Today": at 8 AM it's mostly yesterday,
+  // so yesterday's workouts sat under a set of zeros.
   const filtered = useMemo(() => {
-    const cutoff = Date.now() - RANGE_DAYS[range] * 24 * 60 * 60 * 1000;
+    const today = formatDateKey(new Date(), initial.tz);
+    const from = shiftDateKey(today, -(RANGE_DAYS[range] - 1));
     return workouts
+      .filter((w) => formatDateKey(w.date, initial.tz) >= from)
       .map((w) => ({
         ...w,
-        sortAt: new Date(w.endedAt ?? w.startedAt ?? w.date),
+        when: workoutWhen(w, initial.tz),
+        sortAt: workoutInstant(w).getTime(),
       }))
-      .filter((w) => w.sortAt.getTime() >= cutoff)
-      .sort((a, b) => b.sortAt.getTime() - a.sortAt.getTime());
-  }, [range, workouts]);
+      .sort((a, b) => b.sortAt - a.sortAt);
+  }, [range, workouts, initial.tz]);
 
   return (
     <div>
@@ -129,8 +126,8 @@ export default function ActivityView({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-[14.5px] font-semibold truncate">{w.title}</p>
-                    <p className="text-[11.5px] mt-0.5" style={{ color: "var(--fg-dim)" }}>
-                      {formatWorkoutDate(w.sortAt)}
+                    <p className="text-[13px] mt-0.5" style={{ color: "var(--fg-muted)" }}>
+                      {w.when}
                       {min !== null ? ` · ${min} min` : ""}
                     </p>
                   </div>

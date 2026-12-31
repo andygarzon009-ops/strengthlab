@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAuth } from "@/lib/session";
 import { prisma } from "@/lib/db";
 import BackButton from "@/components/BackButton";
+import { formatDateKey } from "@/lib/dateFormat";
 import { type SleepSummary } from "@/components/SleepDetail";
 import { type SleepNightHistory } from "@/components/SleepHistoryChart";
 import HealthReconnectBanner from "@/components/HealthReconnectBanner";
@@ -68,6 +69,16 @@ export default async function RecoveryPage() {
     month: "short",
     day: "numeric",
   }).format(new Date());
+  // Nights are keyed by the day you woke up, so last night's key is today.
+  const nightKey = account?.sleepNightKey ?? null;
+  const sleepNight =
+    nightKey && nightKey < formatDateKey(new Date(), user?.timezone)
+      ? new Date(`${nightKey}T12:00:00Z`).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          timeZone: "UTC",
+        })
+      : null;
 
   return (
     <div className="max-w-lg mx-auto px-4 pt-8">
@@ -93,6 +104,7 @@ export default async function RecoveryPage() {
           days={days.reverse()}
           lastNight={(account?.sleepSummary as SleepSummary | null) ?? null}
           lastNightKey={account?.sleepNightKey ?? null}
+          sleepNight={sleepNight}
           sleepHistory={
             (account?.sleepHistory as SleepNightHistory[] | null) ?? []
           }

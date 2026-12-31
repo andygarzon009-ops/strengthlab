@@ -656,10 +656,13 @@ export type WorkoutShape = "STRENGTH" | "DISTANCE" | "DURATION";
 // Set types stored in DB. SUPERSET is the partner-lift side of a paired
 // superset — counted as real working volume for PRs/analytics, but kept
 // as a distinct type so the log preserves the structure.
-export type SetType = "WARMUP" | "WORKING" | "SUPERSET";
+export type SetType = "WARMUP" | "WORKING" | "SUPERSET" | "DROP_SET";
 
+/// A set that counts as work: everything but warm-ups and cardio rows. Every
+/// "N sets" the app shows goes through this, so two screens can't disagree
+/// about the same session.
 export const isWorkingSet = (s: { type: string }): boolean =>
-  s.type === "WORKING" || s.type === "SUPERSET";
+  s.type === "WORKING" || s.type === "SUPERSET" || s.type === "DROP_SET";
 
 export const WORKOUT_TYPES: {
   value: string;

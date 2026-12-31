@@ -10,6 +10,8 @@ import TutorialLauncher from "@/components/TutorialLauncher";
 import ChangePasswordCard from "@/components/ChangePasswordCard";
 import FriendWorkoutNotifyToggle from "@/components/FriendWorkoutNotifyToggle";
 import InactivityNotifyToggle from "@/components/InactivityNotifyToggle";
+import StressAlertToggle from "@/components/StressAlertToggle";
+import { stressAlertsEnabled } from "@/lib/stressServer";
 
 export default async function ProfilePage() {
   const userId = await requireAuth();
@@ -23,6 +25,7 @@ export default async function ProfilePage() {
     where: { userId },
     select: { restingBaselineHr: true, restingHr: true },
   });
+  const stressAlerts = await stressAlertsEnabled(userId);
   const watchRestingHR = health?.restingBaselineHr ?? health?.restingHr ?? null;
 
   // Local dates of everything logged in the last 18 months. The cycle editor's
@@ -199,6 +202,10 @@ export default async function ProfilePage() {
         />
 
         <InactivityNotifyToggle initialEnabled={user.notifyInactivity} />
+
+        {health && stressAlerts != null && (
+          <StressAlertToggle initialEnabled={stressAlerts} />
+        )}
 
         <ChangePasswordCard />
 

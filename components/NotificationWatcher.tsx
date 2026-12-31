@@ -54,6 +54,7 @@ const TITLES: Record<string, string> = {
   SESSION_JOIN: "They're in",
   FRIEND_ACCEPT: "New crew",
   FRIEND_WORKOUT: "Crew activity",
+  STRESS_SPIKE: "Stress spike",
 };
 
 export default function NotificationWatcher() {
@@ -74,6 +75,11 @@ export default function NotificationWatcher() {
       }
       try {
         const reg = await navigator.serviceWorker?.getRegistration?.();
+        // A stress alert that buzzes twice is its own small stressor: if this
+        // device gets pushes, the push has already said it.
+        if (item.type === "STRESS_SPIKE" && (await reg?.pushManager?.getSubscription())) {
+          return;
+        }
         const title = TITLES[item.type] ?? "StrengthLab";
         const options = {
           body: item.body,

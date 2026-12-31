@@ -67,12 +67,16 @@ export default function ReadinessHero({
   dateLabel,
   updatedLabel,
   factors,
+  sleepNight,
 }: {
   score: number;
   band: ReadinessBand;
   dateLabel: string;
   updatedLabel: string | null;
   factors: ReadinessFactor[];
+  /// The date of the sleep being scored ("Dec 30"), when last night's hasn't
+  /// synced and it's an older one. Null when it is last night's.
+  sleepNight?: string | null;
 }) {
   const color = scaleColor(score);
   const core = factors.filter((f) => f.score != null);
@@ -151,7 +155,7 @@ export default function ReadinessHero({
                   {f.value}
                 </p>
                 <p className="text-[11px] leading-tight" style={{ color: "var(--fg-muted)" }}>
-                  {f.note}
+                  {f.key === "sleep" && sleepNight ? `from ${sleepNight}` : f.note}
                 </p>
               </div>
             );

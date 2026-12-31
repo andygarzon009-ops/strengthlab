@@ -7,7 +7,11 @@ import { cache } from "react";
 import { prisma } from "@/lib/db";
 import { localDateKey } from "@/lib/blockStamp";
 import { STRENGTH_SPLITS, isTimedExercise, shapeForType } from "@/lib/exercises";
-import { isMainCompoundLift } from "@/lib/workoutPlan";
+import { extractPlan, isMainCompoundLift, type WorkoutPlan } from "@/lib/workoutPlan";
+import { extractAdjust } from "@/lib/workoutAdjust";
+import { DEFAULT_PACE, planSize } from "@/lib/sessionPace";
+import { loadSessionPace } from "@/lib/sessionPaceServer";
+import { daysBetweenKeys, localDayStart } from "@/lib/localDay";
 import { isOtherCompound } from "@/lib/prescribe";
 
 const LOOKBACK_DAYS = 28;
@@ -113,15 +117,23 @@ export type TodayPlan = {
     /// The coach's take on it, once written (lib/workoutSummary.ts).
     coachSummary: string | null;
   } | null;
-  /// The split that's up next, from the rotation in recent history.
+  /// The split that's up next: the coach's plan for today when there is one,
+  /// else the rotation in recent history.
   next: {
     split: string; // "PULL"
     label: string; // "Pull"
-    templateId: string; // last session of this split — Start re-prescribes it
+    topLift: string | null; // the main lift of the plan, or of the last such session
+    daysSince: number | null;
+  } | null;
+  /// The session the coach has written for today, measured exactly as its own
+  /// card measures it. Null until one exists: how long the LAST pull day ran
+  /// says nothing about the one that hasn't been written yet.
+  coachPlan: {
+    title: string;
     lifts: number;
-    minutes: number | null;
-    topLift: string | null; // heaviest working lift in that session
-    daysSince: number;
+    sets: number;
+    duration: string; // "~55 min"
+    writtenAt: number; // epoch ms
   } | null;
   readiness: {
     score: number | null;
@@ -153,6 +165,44 @@ export function splitTag(split: string | null | undefined): string {
 const roundMinutes = (sec: number | null | undefined) =>
   sec && sec > 0 ? Math.max(5, Math.round(sec / 60 / 5) * 5) : null;
 
+const WEEKDAY = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/gi;
+
+/// Whether a request was about some other day ("plan tomorrow's push"), whose
+/// plan shouldn't show up as today's.
+function asksForAnotherDay(ask: string, weekday: string): boolean {
+  if (/\b(?:tomorrow|next week)\b/i.test(ask) && !/\btoday/i.test(ask)) return true;
+  const named = ask.match(WEEKDAY) ?? [];
+  return named.length > 0 && !named.some((d) => d.toLowerCase() === weekday.toLowerCase());
+}
+
+/// The latest session the coach has written for today, straight from the chat
+/// Start opens. Edits ("drop the curls") re-emit the whole plan, so the newest
+/// one is always the one the athlete will do.
+async function loadCoachPlan(
+  userId: string,
+  since: Date,
+  weekday: string,
+): Promise<{ plan: WorkoutPlan; writtenAt: number } | null> {
+  const messages = await prisma.trainerMessage.findMany({
+    where: { userId, createdAt: { gte: since } },
+    orderBy: { createdAt: "desc" },
+    take: 40,
+    select: { role: true, content: true, createdAt: true },
+  });
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (m.role !== "assistant") continue;
+    const { text, adjust } = extractAdjust(m.content);
+    if (adjust) continue; // a change to a session already under way
+    const { plan } = extractPlan(text);
+    if (!plan || shapeForType(plan.type ?? "WEIGHT_TRAINING") !== "STRENGTH") continue;
+    const ask = messages.slice(i + 1).find((x) => x.role === "user")?.content ?? "";
+    if (asksForAnotherDay(ask, weekday)) continue;
+    return { plan, writtenAt: m.createdAt.getTime() };
+  }
+  return null;
+}
+
 export const loadTodayPlan = cache(async (userId: string): Promise<TodayPlan> => {
   const [user, account, recent] = await Promise.all([
     prisma.user.findUnique({
@@ -168,6 +218,7 @@ export const loadTodayPlan = cache(async (userId: string): Promise<TodayPlan> =>
         hrvBaselineMs: true,
         restingDelta: true,
         sleepSummary: true,
+        sleepNightKey: true,
       },
     }),
     prisma.workout.findMany({
@@ -213,6 +264,18 @@ export const loadTodayPlan = cache(async (userId: string): Promise<TodayPlan> =>
         minutes: roundMinutes(today.duration),
       }
     : null;
+
+  // Once today's session is logged the plan has been used.
+  const weekdayLong = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    weekday: "long",
+  }).format(new Date());
+  const [written, pace] = today
+    ? [null, DEFAULT_PACE]
+    : await Promise.all([
+        loadCoachPlan(userId, localDayStart(todayKey, tz), weekdayLong).catch(() => null),
+        loadSessionPace(userId).catch(() => DEFAULT_PACE),
+      ]);
 
   // Rotation: of the splits trained recently, the one gone longest without.
   // `strength` is newest-first, so the first sighting of a split is its latest.
@@ -354,15 +417,38 @@ export const loadTodayPlan = cache(async (userId: string): Promise<TodayPlan> =>
     next = {
       split,
       label: splitLabel(split)!,
-      templateId: w.id,
-      lifts: w.exercises.length,
-      minutes: roundMinutes(w.duration),
       topLift,
-      daysSince: Math.max(
-        0,
-        Math.round((Date.now() - w.date.getTime()) / 86_400_000),
-      ),
+      daysSince: Math.max(0, daysBetweenKeys(localDateKey(w.date, tz), todayKey)),
     };
+  }
+
+  // A plan the coach has written for today decides everything the card says:
+  // its split, its size and the lift the advice names. The rotation only
+  // guesses until there is one.
+  let coachPlan: TodayPlan["coachPlan"] = null;
+  if (written) {
+    const { plan } = written;
+    const label = splitLabel(plan.split);
+    coachPlan = {
+      title: plan.title?.trim() || (label ? `${label} day` : "Today's session"),
+      ...planSize(plan, pace),
+      writtenAt: written.writtenAt,
+    };
+    const names = plan.exercises.map((e) => e.name);
+    const planned = names.find(isMainCompoundLift) ?? names.find(isOtherCompound) ?? null;
+    if (label && plan.split) {
+      const last = sessionFor(plan.split);
+      next = {
+        split: plan.split,
+        label,
+        topLift: planned,
+        daysSince: last
+          ? Math.max(0, daysBetweenKeys(localDateKey(last.date, tz), todayKey))
+          : null,
+      };
+    } else if (next) {
+      next = { ...next, topLift: planned };
+    }
   }
 
   // Days trained this week (any workout, same count as the This week card).
@@ -372,7 +458,8 @@ export const loadTodayPlan = cache(async (userId: string): Promise<TodayPlan> =>
     recent.map((w) => localDateKey(w.date, tz)).filter((k) => week.includes(k)),
   );
   const restDay =
-    !doneToday && !trainedDays.has(todayKey) && trainedDays.size >= goal
+    // Asking the coach for a session anyway settles it: they're training.
+    !doneToday && !coachPlan && !trainedDays.has(todayKey) && trainedDays.size >= goal
       ? { daysTrained: trainedDays.size, goal }
       : null;
 
@@ -381,12 +468,19 @@ export const loadTodayPlan = cache(async (userId: string): Promise<TodayPlan> =>
     restDay,
     doneToday,
     next,
+    coachPlan,
     readiness: {
       score: account?.recoveryScore ?? null,
       band: account?.recoveryBand ?? null,
       line: restDay
         ? restLine(restDay.daysTrained)
-        : readinessLine(account, next, !!doneToday),
+        : readinessLine(
+            account,
+            next,
+            !!doneToday,
+            // Until last night syncs, the stored sleep is the night before's.
+            account?.sleepNightKey === todayKey,
+          ),
     },
   };
 });
@@ -409,6 +503,7 @@ function readinessLine(
   a: Recovery,
   next: TodayPlan["next"],
   doneToday: boolean,
+  sleptLastNight: boolean,
 ): string {
   if (doneToday) return "Session's in the book. Eat well and sleep — that's where it turns into strength.";
 
@@ -419,7 +514,7 @@ function readinessLine(
     else if (r <= 0.95) why.push("HRV down");
   }
   const asleep = (a?.sleepSummary as { asleepMin?: number } | null)?.asleepMin;
-  if (asleep != null && asleep > 0) {
+  if (sleptLastNight && asleep != null && asleep > 0) {
     why.push(`${Math.floor(asleep / 60)}h ${asleep % 60}m of sleep`);
   }
   if (a?.restingDelta != null && a.restingDelta >= 3) {
@@ -445,7 +540,7 @@ function readinessLine(
         : `${why.slice(0, -1).join(", ")} and ${why[why.length - 1]}`;
     return `${joined[0].toUpperCase()}${joined.slice(1)} — ${advice}`;
   }
-  if (next) {
+  if (next && next.daysSince != null) {
     const ago =
       next.daysSince <= 1 ? "yesterday" : `${next.daysSince} days ago`;
     return `Last ${next.label.toLowerCase()} day was ${ago} — ${advice}`;

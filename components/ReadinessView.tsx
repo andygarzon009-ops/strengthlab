@@ -30,6 +30,8 @@ export type ReadinessViewProps = {
   days: ReadinessDay[]; // oldest → newest
   lastNight: SleepSummary | null;
   lastNightKey: string | null;
+  /// The newest night's date ("Dec 30") when it isn't last night, else null.
+  sleepNight: string | null;
   sleepHistory: SleepNightHistory[];
   hrv: { now: number | null; baseline: number | null };
   rhr: { now: number | null; baseline: number | null };
@@ -139,6 +141,7 @@ export default function ReadinessView(p: ReadinessViewProps) {
         dateLabel={p.dateLabel}
         updatedLabel={p.updatedLabel}
         factors={p.factors}
+        sleepNight={p.sleepNight}
       />
 
       {p.days.length >= 2 ? (

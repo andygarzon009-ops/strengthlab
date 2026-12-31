@@ -5,7 +5,6 @@
 import {
   hoursToRecovered,
   isOverworked,
-  muscleHeat,
   recoveryWindow,
   type MuscleStat,
 } from "@/lib/bodyScan";
@@ -39,18 +38,10 @@ export type RecoveryRow = {
   /// 0–1, how far through recovery; 1 only when ready. An overworked
   /// muscle shows its progress too, in red — it's still recovering.
   fraction: number;
-  /// Right-hand label: "Ready" or "Ready in 52h" (red when overworked).
+  /// The one thing said about it: "Ready", or when it will be ("Fri morning").
+  /// It used to carry the hours as well, which is the same fact twice.
   label: string;
-  /// Small line under the name: when it's ready, why it's over, or that it
-  /// hasn't been trained lately.
-  note: string | null;
 };
-
-/// Under an overworked muscle's name, laid out like the others' "Fri
-/// morning": the state, and the week's sets when that's the reason.
-function overNote(m: MuscleStat): string {
-  return m.weekSets > m.mrv ? `Overworked · ${Math.round(m.weekSets)} sets` : "Overworked";
-}
 
 /// How far through its recovery window a muscle is, kept off the very ends
 /// so a bar never reads as empty or as ready.
@@ -58,13 +49,12 @@ function progress(m: MuscleStat): number {
   return Math.min(0.95, Math.max(0.05, 1 - hoursToRecovered(m) / recoveryWindow(m)));
 }
 
-function overRow(name: string, m: MuscleStat): RecoveryRow {
+function overRow(name: string, m: MuscleStat, tz: string): RecoveryRow {
   return {
     name,
     state: "over",
     fraction: progress(m),
-    label: `Ready in ${hoursToRecovered(m)}h`,
-    note: overNote(m),
+    label: whenReady(hoursToRecovered(m), tz),
   };
 }
 
@@ -88,7 +78,7 @@ export function whenReady(hours: number, tz: string, now = new Date()): string {
 function groupRow(name: string, muscles: string[], load: Load, tz: string): RecoveryRow {
   const stats = muscles.map((m) => load[m]);
   const over = stats.find((m) => m && isOverworked(m));
-  if (over) return overRow(name, over);
+  if (over) return overRow(name, over, tz);
   let worst: MuscleStat | undefined;
   let left = 0;
   for (const m of stats) {
@@ -103,18 +93,17 @@ function groupRow(name: string, muscles: string[], load: Load, tz: string): Reco
       name,
       state: "recovering",
       fraction: progress(worst),
-      label: `Ready in ${left}h`,
-      note: whenReady(left, tz),
+      label: whenReady(left, tz),
     };
   }
-  const rested = stats.every((m) => muscleHeat(m) === 0);
-  return { name, state: "ready", fraction: 1, label: "Ready", note: rested ? "not trained lately" : null };
+  return { name, state: "ready", fraction: 1, label: "Ready" };
 }
 
 export type RecoveryView = {
   rows: RecoveryRow[];
   readyMajors: number;
-  small: { name: string; text: string; tone: "recovering" | "rested" }[];
+  /// Smaller muscles still recovering, slowest first.
+  small: { name: string; label: string }[];
 };
 
 export function recoveryView(load: Load, tz: string): RecoveryView {
@@ -123,7 +112,7 @@ export function recoveryView(load: Load, tz: string): RecoveryView {
   // Any other overworked muscle joins the bars, at the top with the major
   // groups that are over: that's the thing to act on.
   const otherOver: RecoveryRow[] = SMALL.filter(([m]) => !inMajors.has(m) && isOverworked(load[m])).map(
-    ([m, label]) => overRow(label, load[m]!),
+    ([m, label]) => overRow(label, load[m]!, tz),
   );
   const rows = [
     ...otherOver,
@@ -131,15 +120,9 @@ export function recoveryView(load: Load, tz: string): RecoveryView {
     ...majors.filter((r) => r.state !== "over"),
   ];
   const small = SMALL.filter(([m]) => !isOverworked(load[m]))
-    .map(([m, label]) => {
-      const h = hoursToRecovered(load[m]);
-      if (h > 0) return { name: label, text: `ready in ${h}h`, tone: "recovering" as const, h };
-      if (muscleHeat(load[m]) === 0) return { name: label, text: "not trained in a while", tone: "rested" as const, h: -1 };
-      return null;
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .map(([m, name]) => ({ name, h: hoursToRecovered(load[m]) }))
+    .filter((x) => x.h > 0)
     .sort((a, b) => b.h - a.h)
-    .slice(0, 4)
-    .map(({ name, text, tone }) => ({ name, text, tone }));
+    .map(({ name, h }) => ({ name, label: whenReady(h, tz) }));
   return { rows, readyMajors: majors.filter((r) => r.state === "ready").length, small };
 }

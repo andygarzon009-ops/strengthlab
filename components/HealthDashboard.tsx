@@ -52,6 +52,9 @@ type DetectedSession = {
   avgHR?: number;
 };
 
+/// Detected workouts listed before "Show all".
+const SHOWN = 5;
+
 export default function HealthDashboard({
   connected,
   connectedAt,
@@ -65,6 +68,7 @@ export default function HealthDashboard({
   const [detected, setDetected] = useState<DetectedSession[]>([]);
   const [detectLoading, setDetectLoading] = useState(false);
   const [importing, setImporting] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     if (!connected) return;
@@ -167,41 +171,46 @@ export default function HealthDashboard({
             No unimported Fitbit workouts in the last 14 days.
           </p>
         ) : (
-          <ul className="space-y-2">
-            {detected.map((s) => {
-              const minutes = Math.round(s.durationSec / 60);
-              return (
-                <li
-                  key={s.externalId}
-                  className="rounded-xl p-3"
-                  style={{ background: "var(--surface)" }}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-semibold text-[14px]">{s.displayName}</span>
-                    <span className="text-[11px]" style={{ color: "var(--fg-dim)" }}>
-                      {formatTime(s.startTime)}
-                    </span>
-                  </div>
-                  <div
-                    className="text-[12px] mt-1 flex gap-3 flex-wrap"
-                    style={{ color: "var(--fg-dim)" }}
-                  >
-                    {minutes > 0 && <span>{minutes} min</span>}
-                    {s.calories != null && <span>{s.calories} kcal</span>}
-                    {s.avgHR && <span>{s.avgHR} bpm avg</span>}
-                  </div>
-                  <button
-                    onClick={() => importSession(s)}
-                    disabled={importing === s.externalId}
-                    className="mt-2 w-full rounded-lg px-3 py-2 text-[12px] font-semibold disabled:opacity-50"
-                    style={{ background: "var(--accent)", color: "#000" }}
-                  >
-                    {importing === s.externalId ? "Importing…" : "Import as workout"}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            <ul className="card divide-y divide-[var(--border)] overflow-hidden">
+              {(showAll ? detected : detected.slice(0, SHOWN)).map((s) => {
+                const minutes = Math.round(s.durationSec / 60);
+                const facts = [
+                  formatTime(s.startTime),
+                  minutes > 0 ? `${minutes} min` : null,
+                  s.calories != null ? `${s.calories} kcal` : null,
+                  s.avgHR ? `${s.avgHR} bpm` : null,
+                ].filter(Boolean);
+                return (
+                  <li key={s.externalId} className="flex items-center gap-3 px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-[14px] leading-snug">{s.displayName}</p>
+                      <p className="text-[13px] mt-0.5 leading-snug" style={{ color: "var(--fg-muted)" }}>
+                        {facts.join(" · ")}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => importSession(s)}
+                      disabled={importing === s.externalId}
+                      aria-label={`Import ${s.displayName}, ${formatTime(s.startTime)}`}
+                      className="btn-ghost shrink-0 rounded-lg px-3 min-h-9 text-[13px] font-semibold disabled:opacity-50"
+                    >
+                      {importing === s.externalId ? "Importing…" : "Import"}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {detected.length > SHOWN && (
+              <button
+                onClick={() => setShowAll((v) => !v)}
+                className="w-full py-2.5 text-[13px] font-semibold"
+                style={{ color: "var(--fg-muted)" }}
+              >
+                {showAll ? "Show fewer" : `Show all ${detected.length}`}
+              </button>
+            )}
+          </>
         )}
       </section>
 
@@ -209,8 +218,7 @@ export default function HealthDashboard({
         <button
           onClick={pull}
           disabled={loading}
-          className="flex-1 rounded-xl px-4 py-3 text-[14px] font-semibold disabled:opacity-50"
-          style={{ background: "var(--accent)", color: "#000" }}
+          className="btn-ghost flex-1 rounded-xl px-4 py-3 text-[14px] font-semibold disabled:opacity-50"
         >
           {loading ? "Syncing…" : "Pull last 7 days"}
         </button>

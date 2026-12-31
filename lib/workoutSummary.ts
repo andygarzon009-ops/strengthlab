@@ -5,6 +5,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { textToJson } from "@/lib/foodAi";
 import { formatPlates } from "@/lib/exercises";
+import { fixRepTalkInProse } from "@/lib/repTalk";
 
 const MAX_LEN = 220;
 
@@ -78,12 +79,18 @@ export async function coachSummaryFor(workoutId: string, userId: string): Promis
     `You are this athlete's strength coach. They just finished today's session:\n\n${facts}\n\n` +
     `Write their home-screen recap: ONE or TWO short sentences, at most 30 words, second person. ` +
     `Lead with the verdict (strong, solid, grind, held back), then name the single standout lift with its numbers ` +
-    `(a PR if there was one). Plain words, no emoji, no hashtags, no advice lists. ` +
+    `(a PR if there was one). Reps must match the log: "single", "double" and "triple" mean exactly 1, 2 and 3 reps. ` +
+    `Plain words, no emoji, no hashtags, no advice lists. ` +
     `Reply as JSON: {"summary": "..."}`;
 
   const out = await textToJson<{ summary?: string }>(prompt, "workout-summary");
-  const summary = out?.summary?.trim().replace(/\s+/g, " ").slice(0, MAX_LEN);
-  if (!summary) return null;
+  const written = out?.summary?.trim().replace(/\s+/g, " ").slice(0, MAX_LEN);
+  if (!written) return null;
+  const summary = fixRepTalkInProse(
+    written,
+    w.exercises.map((e) => ({ name: e.exercise.name, sets: e.sets })),
+    "recap",
+  );
 
   await prisma.workout.update({ where: { id: workoutId }, data: { coachSummary: summary } });
   return summary;

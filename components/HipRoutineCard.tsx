@@ -24,21 +24,17 @@ export default async function HipRoutineCard({ userId }: { userId: string }) {
   return (
     <Link
       href={HIP_ROUTINE_HREF}
-      className="card p-4 my-3 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
+      className="card px-4 py-3 mb-3 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
     >
       <div className="min-w-0">
         <div className="text-[14px] font-semibold">{routine.title}</div>
-        <div className="text-[12px] mt-0.5" style={{ color: "var(--fg-muted)" }}>
+        <div className="text-[13px] mt-0.5" style={{ color: "var(--fg-muted)" }}>
           {daysSince === null ? "None logged lately" : `${daysSince} days since your last one`}
-          {" · "}
-          {Math.round(routineDurationSec(routine) / 60)} min
         </div>
       </div>
-      <span
-        className="text-[12px] font-semibold shrink-0 rounded-lg px-3 py-1.5"
-        style={{ background: "var(--accent)", color: "#0a0a0a" }}
-      >
-        Start
+      {/* Quiet on purpose: the feed has one Start button, today's workout. */}
+      <span className="text-[13px] font-semibold shrink-0" style={{ color: "var(--fg-muted)" }}>
+        {Math.round(routineDurationSec(routine) / 60)} min ›
       </span>
     </Link>
   );

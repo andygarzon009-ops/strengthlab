@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Activity } from "lucide-react";
 import { requireAuth } from "@/lib/session";
 import { prisma } from "@/lib/db";
 import BackButton from "@/components/BackButton";
@@ -35,6 +36,7 @@ export default async function NotificationsPage() {
       take: 30,
       select: {
         id: true,
+        type: true,
         body: true,
         url: true,
         read: true,
@@ -89,16 +91,27 @@ export default async function NotificationsPage() {
             {activity.map((n) => {
               const row = (
                 <div className="flex items-center gap-3 px-4 py-3">
-                  <Avatar
-                    name={n.actor?.name ?? "Someone"}
-                    image={n.actor?.image}
-                    size={40}
-                  />
+                  {n.type === "STRESS_SPIKE" ? (
+                    // Nobody sent this one, so it gets a pulse, not a face.
+                    <span
+                      className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+                      style={{ background: "var(--bg-elevated)" }}
+                      aria-hidden
+                    >
+                      <Activity size={18} strokeWidth={2} style={{ color: "#f43f5e" }} />
+                    </span>
+                  ) : (
+                    <Avatar
+                      name={n.actor?.name ?? "Someone"}
+                      image={n.actor?.image}
+                      size={40}
+                    />
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="text-[14px] leading-snug">{n.body}</p>
                     <p
-                      className="text-[11px] mt-0.5"
-                      style={{ color: "var(--fg-dim)" }}
+                      className="text-[12px] mt-0.5"
+                      style={{ color: "var(--fg-muted)" }}
                     >
                       {relTime(new Date(n.createdAt))}
                     </p>

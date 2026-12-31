@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Privacy Policy · StrengthLab" };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="November 10, 2026">
+    <LegalPage title="Privacy Policy" updated="December 31, 2026">
       <p>
         StrengthLab is a workout tracker for a small group of friends and
         family. This page explains what data the app collects, how it is used,
@@ -27,7 +27,7 @@ export default function PrivacyPage() {
           <strong>Google Health data (only if you connect it):</strong>{" "}
           exercise sessions, heart rate, resting heart rate, heart-rate
           variability, blood oxygen, breathing rate, sleep, skin temperature,
-          active energy and body weight from your Fitbit or other device, read
+          steps, active energy and body weight from your Fitbit or other device, read
           through the Google Health API with read-only access.
         </li>
       </ul>
@@ -36,8 +36,8 @@ export default function PrivacyPage() {
       <p>
         Your data is used only to run StrengthLab&apos;s features for you:
         showing your history and charts, detecting personal records, working
-        out your recovery, sleep and fuel scores, and generating coaching
-        suggestions. Workouts you log are visible to people you let follow
+        out your recovery, sleep, fuel and stress scores, sending you stress
+        alerts (which you can turn off), and generating coaching suggestions. Workouts you log are visible to people you let follow
         you; health data from Google is shown only to you.
       </p>
       <p>
