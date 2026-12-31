@@ -5,12 +5,14 @@ import Link from "next/link";
 import { ChevronRight, Sparkles } from "lucide-react";
 import ReadinessHero, { scaleColor } from "@/components/ReadinessHero";
 import RecoveryDays from "@/components/RecoveryDays";
+import NoSleepCard from "@/components/NoSleepCard";
 import SleepDetail, { type SleepSummary } from "@/components/SleepDetail";
 import SleepHistoryChart, {
   type SleepNightHistory,
 } from "@/components/SleepHistoryChart";
 import Spo2Card from "@/components/Spo2Card";
 import { scoreSleep } from "@/lib/sleepScore";
+import type { LastNight } from "@/lib/lastNight";
 import type { ReadinessBand, ReadinessFactor } from "@/lib/readiness";
 
 export type ReadinessDay = {
@@ -28,10 +30,12 @@ export type ReadinessViewProps = {
   updatedLabel: string | null;
   factors: ReadinessFactor[];
   days: ReadinessDay[]; // oldest → newest
-  lastNight: SleepSummary | null;
-  lastNightKey: string | null;
-  /// The newest night's date ("Dec 30") when it isn't last night, else null.
-  sleepNight: string | null;
+  /// The newest night on record, which isn't always last night's.
+  latestNight: SleepSummary | null;
+  latestNightKey: string | null;
+  lastNight: LastNight;
+  /// Today in the athlete's timezone.
+  todayKey: string;
   sleepHistory: SleepNightHistory[];
   hrv: { now: number | null; baseline: number | null };
   rhr: { now: number | null; baseline: number | null };
@@ -124,11 +128,11 @@ export default function ReadinessView(p: ReadinessViewProps) {
   const temp = factor("temp");
   const hrvSeries = p.days.map((d) => d.hrvMs).filter((v): v is number => v != null);
   const rhrSeries = p.days.map((d) => d.restingHr).filter((v): v is number => v != null);
-  const sleepQuality = p.lastNight
+  const sleepQuality = p.latestNight
     ? scoreSleep(
-        p.lastNight,
+        p.latestNight,
         p.sleepHistory
-          .filter((n) => p.lastNightKey == null || n.date < p.lastNightKey)
+          .filter((n) => p.latestNightKey == null || n.date < p.latestNightKey)
           .sort((a, b) => a.date.localeCompare(b.date)),
       )
     : null;
@@ -141,25 +145,34 @@ export default function ReadinessView(p: ReadinessViewProps) {
         dateLabel={p.dateLabel}
         updatedLabel={p.updatedLabel}
         factors={p.factors}
-        sleepNight={p.sleepNight}
+        lastNight={p.lastNight}
       />
 
       {p.days.length >= 2 ? (
         <RecoveryDays
           days={p.days}
           history={p.sleepHistory}
-          lastNight={p.lastNight}
-          lastNightKey={p.lastNightKey}
+          latestNight={p.latestNight}
+          latestNightKey={p.latestNightKey}
+          todayKey={p.todayKey}
+          lastNightText={p.lastNight.text}
         />
       ) : (
-        p.lastNight &&
-        sleepQuality != null && (
-          <SleepDetail sleep={p.lastNight} score={sleepQuality!} nightDate={p.lastNightKey ?? undefined} />
-        )
+        <>
+          {p.lastNight.text && <NoSleepCard title="Last night" text={p.lastNight.text} />}
+          {p.latestNight && sleepQuality != null && (
+            <SleepDetail
+              sleep={p.latestNight}
+              score={sleepQuality}
+              title={p.lastNight.olderNight ? `Night of ${p.lastNight.olderNight}` : "Last night"}
+              nightDate={p.latestNightKey ?? undefined}
+            />
+          )}
+        </>
       )}
 
       <p className="label mb-2" style={{ color: "var(--fg-muted)" }}>
-        Overnight vitals
+        {p.lastNight.text ? "Latest overnight vitals" : "Overnight vitals"}
       </p>
       <div className="grid grid-cols-2 gap-2 mb-5">
         <VitalTile
@@ -216,7 +229,7 @@ export default function ReadinessView(p: ReadinessViewProps) {
         )}
       </div>
 
-      <Spo2Card href="/recovery/spo2" />
+      <Spo2Card href="/recovery/spo2" todayKey={p.todayKey} />
 
       {p.sleepHistory.length >= 2 && <SleepHistoryChart history={p.sleepHistory} />}
 
@@ -234,7 +247,7 @@ export default function ReadinessView(p: ReadinessViewProps) {
       </Link>
 
       <p className="text-[12px] mt-4 mb-8 leading-relaxed" style={{ color: "var(--fg-muted)" }}>
-        Recovery blends last night&apos;s sleep, overnight HRV and resting
+        Recovery blends your latest night&apos;s sleep, overnight HRV and resting
         heart rate against your own baseline, then takes points off for a
         skin-temperature spike, a raised breathing rate, or two unusually hard
         training days. Wear your tracker to bed for the most accurate score.

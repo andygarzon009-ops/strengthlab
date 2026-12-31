@@ -419,7 +419,8 @@ export async function refreshRecovery(userId: string): Promise<void> {
       const dayData = {
         score: recoveryScore,
         band,
-        sleepMin: lastNight?.asleepMin ?? null,
+        // Only last night's: the newest night can be an older one.
+        sleepMin: byNight.get(todayKey)?.asleepMin ?? null,
         hrvMs: hrvNow !== null ? round1(hrvNow) : null,
         restingHr: rhrNow,
       };

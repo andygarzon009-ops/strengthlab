@@ -7,6 +7,8 @@
 
 import { useState } from "react";
 import { scoreSleep } from "@/lib/sleepScore";
+import { NO_SLEEP_TEXT } from "@/lib/lastNight";
+import NoSleepCard from "@/components/NoSleepCard";
 import SleepDetail, { type SleepSummary } from "@/components/SleepDetail";
 import { type SleepNightHistory } from "@/components/SleepHistoryChart";
 
@@ -38,13 +40,20 @@ function longLabel(dateKey: string): string {
 export default function RecoveryDays({
   days,
   history,
-  lastNight,
-  lastNightKey,
+  latestNight,
+  latestNightKey,
+  todayKey,
+  lastNightText,
 }: {
   days: TrendDay[];
   history: SleepNightHistory[];
-  lastNight: SleepSummary | null;
-  lastNightKey: string | null;
+  /// The newest night on record, which isn't always last night's.
+  latestNight: SleepSummary | null;
+  latestNightKey: string | null;
+  /// Today in the athlete's timezone.
+  todayKey: string;
+  /// What to say when last night has no sleep; null when it does.
+  lastNightText: string | null;
 }) {
   const latestKey = days[days.length - 1]?.dateKey ?? null;
   const [selected, setSelected] = useState<string | null>(latestKey);
@@ -52,8 +61,8 @@ export default function RecoveryDays({
   // Prefer the full stored summary (it has stages + toSleepMin) when the
   // selected day is the night we last synced; otherwise rebuild from history.
   let sleep: SleepSummary | null = null;
-  if (selected && lastNight && selected === lastNightKey) {
-    sleep = lastNight;
+  if (selected && latestNight && selected === latestNightKey) {
+    sleep = latestNight;
   } else if (selected) {
     const night = history.find((n) => n.date === selected);
     if (night && night.asleepMin > 0) {
@@ -76,61 +85,30 @@ export default function RecoveryDays({
     }
   }
 
-  const isToday = selected != null && selected === latestKey;
-  // Today's row is written as soon as there's a score, which can be before the
-  // watch has sent last night's sleep. The score then stands on the night
-  // before, so show that night under its own date rather than an empty box
-  // that contradicts the sleep the score quotes.
-  let nightKey = selected;
-  const waiting =
-    isToday && !sleep && lastNight != null && lastNightKey != null && lastNightKey < selected;
-  if (waiting) {
-    sleep = lastNight;
-    nightKey = lastNightKey;
-  }
-  const title =
-    isToday && !waiting && sleep === lastNight && sleep
-      ? "Last night"
-      : nightKey
-        ? longLabel(nightKey)
-        : "";
+  // Nights are keyed by the day you woke up, so today's is last night.
+  const isLastNight = selected != null && selected === todayKey;
+  const title = isLastNight ? "Last night" : selected ? longLabel(selected) : "";
 
   return (
     <>
       <TrendChart days={days} selected={selected} onSelect={setSelected} />
 
-      {waiting && (
-        <p className="text-[13px] leading-snug mb-3" style={{ color: "var(--fg-muted)" }}>
-          Last night&apos;s sleep hasn&apos;t synced yet. This is the latest night
-          on record, and what today&apos;s score uses.
-        </p>
-      )}
       {sleep ? (
         <SleepDetail
           sleep={sleep}
           // Scored against the nights before it, as the server does.
           score={scoreSleep(
             sleep,
-            history.filter((n) => nightKey != null && n.date < nightKey).sort((a, b) => a.date.localeCompare(b.date)),
+            history.filter((n) => selected != null && n.date < selected).sort((a, b) => a.date.localeCompare(b.date)),
           )}
           title={title}
-          nightDate={nightKey ?? undefined}
+          nightDate={selected ?? undefined}
         />
       ) : (
-        <div className="mb-5">
-          <p className="label mb-2">{title}</p>
-          <div
-            className="rounded-2xl px-5 py-8 text-center"
-            style={{
-              background: "var(--bg-card)",
-              border: "1px solid var(--border)",
-            }}
-          >
-            <p className="text-[13px]" style={{ color: "var(--fg-muted)" }}>
-              No sleep tracked for this night.
-            </p>
-          </div>
-        </div>
+        <NoSleepCard
+          title={title}
+          text={(isLastNight && lastNightText) || NO_SLEEP_TEXT}
+        />
       )}
     </>
   );

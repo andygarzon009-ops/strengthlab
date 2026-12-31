@@ -478,7 +478,7 @@ export const loadTodayPlan = cache(async (userId: string): Promise<TodayPlan> =>
             account,
             next,
             !!doneToday,
-            // Until last night syncs, the stored sleep is the night before's.
+            // With no sleep recorded last night, the stored sleep is an older night's.
             account?.sleepNightKey === todayKey,
           ),
     },

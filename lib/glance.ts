@@ -5,6 +5,7 @@ import { FACTOR_LABEL, type ReadinessFactor } from "@/lib/readiness";
 import type { RecoveryGlance, ActivityGlance } from "@/components/DailyGlance";
 import { scaleColor } from "@/components/TickGauge";
 import { formatDateKey } from "@/lib/dateFormat";
+import { lastNightStatus, type NightTimes } from "@/lib/lastNight";
 import { localDayRange } from "@/lib/localDay";
 
 const BAND_LABEL: Record<string, string> = {
@@ -51,7 +52,10 @@ export async function loadGlance(
         hrvMs: true,
         restingHr: true,
         restingDelta: true,
+        recoveryAt: true,
         sleepSummary: true,
+        sleepNightKey: true,
+        sleepHistory: true,
         readinessFactors: true,
       },
     }),
@@ -76,15 +80,28 @@ export async function loadGlance(
     for (const f of factors) {
       if (f.penalty) drivers.push(`${FACTOR_LABEL[f.key]} ${f.value}`);
     }
+    const lastNight = lastNightStatus({
+      nightKey: account.sleepNightKey,
+      syncedAt: account.recoveryAt,
+      nights: account.sleepHistory as NightTimes[] | null,
+      tz: user?.timezone,
+    });
+    const scoredSleep = factors.some((f) => f.key === "sleep");
     recovery = {
       score: account.recoveryScore,
       color: scaleColor(account.recoveryScore),
       label: BAND_LABEL[band] ?? "Recovery",
       sub: BAND_SUB[band] ?? "",
       sleepLabel:
-        sleep?.asleepMin != null
+        lastNight.state === "recorded" && sleep?.asleepMin != null
           ? `${Math.floor(sleep.asleepMin / 60)}h ${sleep.asleepMin % 60}m`
           : null,
+      sleepNote:
+        lastNight.state === "recorded"
+          ? null
+          : scoredSleep && lastNight.olderNight
+            ? `Sleep from ${lastNight.olderNight}`
+            : "No sleep recorded",
       drivers,
     };
   }

@@ -9,6 +9,7 @@ import {
   type ReadinessBand,
   type ReadinessFactor,
 } from "@/lib/readiness";
+import type { LastNight } from "@/lib/lastNight";
 import TickGauge, { scaleColor } from "@/components/TickGauge";
 
 const BAND_LABEL: Record<ReadinessBand, string> = {
@@ -67,19 +68,19 @@ export default function ReadinessHero({
   dateLabel,
   updatedLabel,
   factors,
-  sleepNight,
+  lastNight,
 }: {
   score: number;
   band: ReadinessBand;
   dateLabel: string;
   updatedLabel: string | null;
   factors: ReadinessFactor[];
-  /// The date of the sleep being scored ("Dec 30"), when last night's hasn't
-  /// synced and it's an older one. Null when it is last night's.
-  sleepNight?: string | null;
+  lastNight: LastNight;
 }) {
   const color = scaleColor(score);
   const core = factors.filter((f) => f.score != null);
+  // The score can stand on an older night's sleep; say so, and which.
+  const sleepNight = core.some((f) => f.key === "sleep") ? lastNight.olderNight : null;
   const mods = factors.filter((f) => f.score == null);
   const hits = mods.filter((f) => (f.penalty ?? 0) > 0);
 
@@ -139,6 +140,18 @@ export default function ReadinessHero({
         {BAND_REC[band]}
       </p>
 
+      {lastNight.text && (
+        <p
+          className="text-[12px] leading-snug text-center max-w-[19rem] mx-auto mt-2.5"
+          style={{ color: "var(--fg-muted)", textWrap: "balance" }}
+        >
+          {lastNight.text}.{" "}
+          {sleepNight
+            ? `This score uses sleep from the night of ${sleepNight}.`
+            : "This score doesn't include sleep."}
+        </p>
+      )}
+
       {core.length > 0 && (
         <div className="grid grid-cols-3 gap-2 mt-5">
           {core.map((f) => {
@@ -155,7 +168,7 @@ export default function ReadinessHero({
                   {f.value}
                 </p>
                 <p className="text-[11px] leading-tight" style={{ color: "var(--fg-muted)" }}>
-                  {f.key === "sleep" && sleepNight ? `from ${sleepNight}` : f.note}
+                  {f.key === "sleep" && sleepNight ? `night of ${sleepNight}` : f.note}
                 </p>
               </div>
             );

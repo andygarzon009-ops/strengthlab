@@ -10,7 +10,9 @@ export type RecoveryGlance = {
   color: string;
   label: string; // e.g. "Moderate"
   sub: string; // e.g. "Train as planned"
-  sleepLabel: string | null;
+  sleepLabel: string | null; // last night's only
+  /// Set when last night has no sleep: which night the score used instead.
+  sleepNote: string | null;
   drivers: string[];
 };
 export type ActivityGlance = {
@@ -33,6 +35,7 @@ function Gauge({
   label,
   note,
   noteColor,
+  caveat,
 }: {
   href: string;
   ariaLabel: string;
@@ -42,6 +45,7 @@ function Gauge({
   label: string;
   note?: string;
   noteColor?: string;
+  caveat?: string | null;
 }) {
   const r = 20;
   const circ = 2 * Math.PI * r;
@@ -81,6 +85,11 @@ function Gauge({
         {note && (
           <span className="block text-[12px] leading-tight mt-0.5" style={{ color: noteColor ?? "var(--fg-muted)" }}>
             {note}
+          </span>
+        )}
+        {caveat && (
+          <span className="block text-[11px] leading-tight mt-0.5" style={{ color: "var(--fg-muted)" }}>
+            {caveat}
           </span>
         )}
       </span>
@@ -183,13 +192,14 @@ export default function DailyGlance({
       {recovery && (
         <Gauge
           href="/recovery"
-          ariaLabel={`Recovery ${recovery.score}, ${recovery.label}. Open recovery`}
+          ariaLabel={`Recovery ${recovery.score}, ${recovery.label}.${recovery.sleepNote ? ` ${recovery.sleepNote}.` : ""} Open recovery`}
           pct={recovery.score}
           color={recovery.color}
           center={String(recovery.score)}
           label="Recovery"
           note={recovery.label}
           noteColor={recovery.color}
+          caveat={recovery.sleepNote}
         />
       )}
       {moved && (

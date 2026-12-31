@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/session";
 import { prisma } from "@/lib/db";
 import BackButton from "@/components/BackButton";
 import { formatDateKey } from "@/lib/dateFormat";
+import { lastNightStatus } from "@/lib/lastNight";
 import { type SleepSummary } from "@/components/SleepDetail";
 import { type SleepNightHistory } from "@/components/SleepHistoryChart";
 import HealthReconnectBanner from "@/components/HealthReconnectBanner";
@@ -69,16 +70,13 @@ export default async function RecoveryPage() {
     month: "short",
     day: "numeric",
   }).format(new Date());
-  // Nights are keyed by the day you woke up, so last night's key is today.
-  const nightKey = account?.sleepNightKey ?? null;
-  const sleepNight =
-    nightKey && nightKey < formatDateKey(new Date(), user?.timezone)
-      ? new Date(`${nightKey}T12:00:00Z`).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          timeZone: "UTC",
-        })
-      : null;
+  const sleepHistory = (account?.sleepHistory as SleepNightHistory[] | null) ?? [];
+  const lastNight = lastNightStatus({
+    nightKey: account?.sleepNightKey,
+    syncedAt: account?.recoveryAt,
+    nights: sleepHistory,
+    tz: user?.timezone,
+  });
 
   return (
     <div className="max-w-lg mx-auto px-4 pt-8">
@@ -102,12 +100,11 @@ export default async function RecoveryPage() {
           updatedLabel={account?.recoveryAt ? ago(account.recoveryAt) : null}
           factors={(account?.readinessFactors as ReadinessFactor[] | null) ?? []}
           days={days.reverse()}
-          lastNight={(account?.sleepSummary as SleepSummary | null) ?? null}
-          lastNightKey={account?.sleepNightKey ?? null}
-          sleepNight={sleepNight}
-          sleepHistory={
-            (account?.sleepHistory as SleepNightHistory[] | null) ?? []
-          }
+          latestNight={(account?.sleepSummary as SleepSummary | null) ?? null}
+          latestNightKey={account?.sleepNightKey ?? null}
+          lastNight={lastNight}
+          todayKey={formatDateKey(new Date(), user?.timezone)}
+          sleepHistory={sleepHistory}
           hrv={{ now: account?.hrvMs ?? null, baseline: account?.hrvBaselineMs ?? null }}
           rhr={{
             now: account?.restingHr ?? null,

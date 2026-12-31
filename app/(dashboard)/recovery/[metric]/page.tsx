@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import BackButton from "@/components/BackButton";
 import HealthReconnectBanner from "@/components/HealthReconnectBanner";
 import VitalDetail, { type VitalNight } from "@/components/VitalDetail";
+import { formatDateKey } from "@/lib/dateFormat";
 import { type SleepSummary } from "@/components/SleepDetail";
 import { type SleepNightHistory } from "@/components/SleepHistoryChart";
 import { isVitalKey, VITALS } from "@/lib/vitals";
@@ -11,6 +12,11 @@ import StageDetail from "@/components/StageDetail";
 import { isStageKey, STAGE_INFO } from "@/lib/sleepStageInfo";
 
 export const dynamic = "force-dynamic";
+
+async function loadTodayKey(userId: string): Promise<string> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } });
+  return formatDateKey(new Date(), user?.timezone);
+}
 
 /// One overnight vital (HRV, resting HR, blood oxygen, breathing, skin temp),
 /// opened from its tile on the readiness page, or one sleep stage (deep, REM,
@@ -26,6 +32,8 @@ export default async function VitalPage({
   if (isStageKey(metric)) return <StagePage stage={metric} night={(await searchParams).night ?? null} />;
   if (!isVitalKey(metric)) notFound();
   const userId = await requireAuth();
+
+  const todayKey = await loadTodayKey(userId);
 
   // The night view needs each night's bed→wake window; those live on the
   // stored sleep snapshot, so only load them for the vitals that have one.
@@ -56,7 +64,7 @@ export default async function VitalPage({
         <h1 className="text-[22px] font-bold tracking-tight">{VITALS[metric].title}</h1>
       </div>
       <HealthReconnectBanner />
-      <VitalDetail metric={metric} nights={nights} />
+      <VitalDetail metric={metric} nights={nights} todayKey={todayKey} />
     </div>
   );
 }
@@ -67,7 +75,8 @@ async function StagePage({ stage, night }: { stage: Parameters<typeof StageDetai
     where: { userId },
     select: { sleepSummary: true, sleepNightKey: true, sleepHistory: true },
   });
-  // The stored history, with last night's full summary laid over its date.
+  const todayKey = await loadTodayKey(userId);
+  // The stored history, with the newest night's full summary laid over its date.
   const byDate = new Map<string, SleepNightHistory>();
   for (const h of (account?.sleepHistory as SleepNightHistory[] | null) ?? []) byDate.set(h.date, h);
   const last = account?.sleepSummary as SleepSummary | null;
@@ -81,7 +90,7 @@ async function StagePage({ stage, night }: { stage: Parameters<typeof StageDetai
         <h1 className="text-[22px] font-bold tracking-tight">{STAGE_INFO[stage].title}</h1>
       </div>
       <HealthReconnectBanner />
-      <StageDetail stage={stage} stored={stored} initialNight={night && /^\d{4}-\d{2}-\d{2}$/.test(night) ? night : null} />
+      <StageDetail stage={stage} stored={stored} initialNight={night && /^\d{4}-\d{2}-\d{2}$/.test(night) ? night : null} todayKey={todayKey} />
     </div>
   );
 }

@@ -34,6 +34,7 @@ import { getFuelWeek, todayOf } from "@/lib/nutritionToday";
 import { asksAboutFood, foodHistoryContext, requestedFoodDays } from "@/lib/foodHistory";
 import { dietSummary } from "@/lib/diet";
 import { cleanMealPrefs, mealPrefSummary } from "@/lib/mealPrefs";
+import { lastNightStatus, type NightTimes } from "@/lib/lastNight";
 import { asksAboutSleep, requestedNights, sleepHistoryContext } from "@/lib/sleepDigest";
 import { ageFromBirthDate, estimateMaxHr } from "@/lib/hrZones";
 import {
@@ -307,6 +308,8 @@ export async function POST(req: NextRequest) {
           restingHr: true,
           restingBaselineHr: true,
           sleepSummary: true,
+          sleepNightKey: true,
+          sleepHistory: true,
           readinessFactors: true,
         },
       }),
@@ -841,16 +844,36 @@ ${lines.join("\n\n")}`;
         lightMin?: number;
         awakeMin?: number;
       } | null;
+      const factors = (ha.readinessFactors as ReadinessFactor[] | null) ?? [];
+      const lastNight = lastNightStatus({
+        nightKey: ha.sleepNightKey,
+        syncedAt: ha.recoveryAt,
+        nights: ha.sleepHistory as NightTimes[] | null,
+        tz,
+      });
+      const older = lastNight.olderNight;
       const ls: string[] = [];
       ls.push(`- Recovery score: ${ha.recoveryScore}/100 (${ha.recoveryBand ?? "?"})`);
+      if (lastNight.text) {
+        const basis =
+          older && factors.some((f) => f.key === "sleep")
+            ? `The recovery score uses sleep from the night of ${older} instead`
+            : "The recovery score doesn't include sleep";
+        ls.push(
+          `- LAST NIGHT: ${lastNight.text}. ${basis}, and the HRV and resting HR below are the latest readings, possibly from an earlier night. Never describe any of it as last night's, and don't treat the missing night as poor sleep; if it matters, ask how they slept.`,
+        );
+      }
       if (sleep?.asleepMin != null) {
         const h = Math.floor(sleep.asleepMin / 60);
         const m = sleep.asleepMin % 60;
         const eff = sleep.inBedMin
           ? Math.round((sleep.asleepMin / sleep.inBedMin) * 100)
           : null;
+        const which = lastNight.text
+          ? `Older sleep, night of ${older ?? "unknown date"} (NOT last night)`
+          : "Last night's sleep";
         ls.push(
-          `- Last night's sleep: ${h}h ${m}m asleep${eff != null ? ` (${eff}% efficiency)` : ""} — Deep ${sleep.deepMin ?? 0}m, REM ${sleep.remMin ?? 0}m, Light ${sleep.lightMin ?? 0}m, Awake ${sleep.awakeMin ?? 0}m`,
+          `- ${which}: ${h}h ${m}m asleep${eff != null ? ` (${eff}% efficiency)` : ""} — Deep ${sleep.deepMin ?? 0}m, REM ${sleep.remMin ?? 0}m, Light ${sleep.lightMin ?? 0}m, Awake ${sleep.awakeMin ?? 0}m`,
         );
       }
       if (ha.hrvMs != null) {
@@ -864,7 +887,6 @@ ${lines.join("\n\n")}`;
         );
       }
       // Deductions: skin temp, breathing rate, training-load spike.
-      const factors = (ha.readinessFactors as ReadinessFactor[] | null) ?? [];
       for (const f of factors) {
         if (f.key === "temp" || f.key === "resp" || f.key === "load") {
           ls.push(
@@ -872,7 +894,7 @@ ${lines.join("\n\n")}`;
           );
         }
       }
-      return `READINESS & SLEEP (from the athlete's Fitbit via Google Health — last night; a HARD INPUT into today's recommendation):
+      return `READINESS & SLEEP (from the athlete's Fitbit via Google Health — ${lastNight.text ? "latest on record, NOT last night" : "last night"}; a HARD INPUT into today's recommendation):
 ${ls.join("\n")}
 Recovery (the app calls this score "Recovery" — never call it "readiness") = sleep + overnight HRV + resting HR against the athlete's own baseline, minus deductions for a skin-temperature spike, a raised breathing rate, or a training-load spike over the last two days. A temperature or breathing deduction can be early illness: if either fired, say so plainly and steer to an easy day or rest — never a PR attempt. A load deduction means they've stacked hard days: cut volume, not just intensity.
 Calibrate today's intensity and volume to this: a low recovery score, short or poor sleep, suppressed HRV, or elevated resting HR means pull back load, add rest, or suggest a lighter / mobility / deload day — and say so explicitly. A high score with good sleep green-lights harder work. Don't over-react to a single night, and remember sleep/recovery only update on nights the watch is worn.`;
