@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 // prettier-ignore
 // @ts-expect-error Node resolves the real file name; tsc wants it without .ts.
-import { BUCKET_MS, calmLevel, findSpikes, learnedCalm, levelOf, spikeMessage, spikeToAlert, stressBuckets, stressScore, summarize } from "../lib/stress.ts";
+import { BUCKET_MS, calmLevel, findSpikes, learnedCalm, levelOf, spikeMessage, spikeToAlert, stateRuns, stressBuckets, stressScore, stressSlots, summarize } from "../lib/stress.ts";
 // @ts-expect-error As above.
 import { stressColor } from "../lib/stressColor.ts";
 
@@ -162,4 +162,24 @@ test("the message names the local time and what to do", () => {
   assert.equal(m.title, "Stress spike at 2:40 PM");
   assert.match(m.body, /96 for 15 min/);
   assert.match(m.body, /5 slow deep breaths/);
+});
+
+test("half hours average their scored steps and say why the rest are empty", () => {
+  const step = (i: number, state: "rest" | "active" | "sleep" | "none", score: number | null) => ({ t: i * BUCKET_MS, state, bpm: 60, score });
+  const buckets = [
+    ...[0, 1, 2, 3, 4, 5].map((i) => step(i, "sleep", null)),
+    step(6, "sleep", null),
+    step(7, "rest", 1),
+    step(8, "rest", 2),
+    step(12, "none", null),
+    step(13, "active", null),
+    step(14, "active", null),
+  ];
+  assert.deepEqual(stressSlots(buckets, 0), [
+    { t: 0, avg: null, peak: null, state: "sleep" },
+    { t: 6 * BUCKET_MS, avg: 1.5, peak: 2, state: "rest" },
+    { t: 12 * BUCKET_MS, avg: null, peak: null, state: "active" },
+  ]);
+  assert.deepEqual(stateRuns(buckets, "sleep"), [{ start: 0, end: 7 * BUCKET_MS }]);
+  assert.deepEqual(stateRuns(buckets, "active"), [{ start: 13 * BUCKET_MS, end: 15 * BUCKET_MS }]);
 });

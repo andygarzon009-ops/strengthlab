@@ -222,6 +222,50 @@ export function summarize(buckets: StressBucket[], now: number): StressSummary {
   };
 }
 
+export const SLOT_MS = 30 * MIN;
+
+export type StressSlot = {
+  t: number;
+  /// Average and highest score in the half hour; null when none was scored.
+  avg: number | null;
+  peak: number | null;
+  /// "rest" when anything was scored, otherwise the most common reason not.
+  state: StressBucket["state"];
+};
+
+/// The day so far in half hours, for a chart that can be read at a glance.
+export function stressSlots(buckets: StressBucket[], start: number): StressSlot[] {
+  const groups = new Map<number, StressBucket[]>();
+  for (const b of buckets) {
+    const i = Math.floor((b.t - start) / SLOT_MS);
+    groups.set(i, [...(groups.get(i) ?? []), b]);
+  }
+  return [...groups].map(([i, g]) => {
+    const scores = g.flatMap((b) => (b.score == null ? [] : [b.score]));
+    const count = (s: StressBucket["state"]) => g.filter((b) => b.state === s).length;
+    return {
+      t: start + i * SLOT_MS,
+      avg: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null,
+      peak: scores.length ? Math.max(...scores) : null,
+      state: scores.length
+        ? "rest"
+        : (["sleep", "active", "none"] as const).reduce((a, b) => (count(b) > count(a) ? b : a)),
+    };
+  });
+}
+
+/// Unbroken stretches of one state, such as a night's sleep or a workout.
+export function stateRuns(buckets: StressBucket[], state: StressBucket["state"]): TimeWindow[] {
+  const out: TimeWindow[] = [];
+  for (const b of buckets) {
+    if (b.state !== state) continue;
+    const last = out[out.length - 1];
+    if (last && last.end === b.t) last.end = b.t + BUCKET_MS;
+    else out.push({ start: b.t, end: b.t + BUCKET_MS });
+  }
+  return out;
+}
+
 /// Runs of high stress lasting ten minutes or more, using finished steps only.
 /// Without movement data a brisk walk looks the same as stress, so the bar for
 /// calling it is higher.
